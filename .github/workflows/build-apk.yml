@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -33,11 +36,31 @@ jobs:
           fi
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+        env:
+          JAVA_TOOL_OPTIONS: "-Djava.awt.headless=true"
+        run: |
+          gradle assembleDebug \
+            --no-daemon \
+            --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Djava.awt.headless=true" \
+            -Pkotlin.compiler.execution.strategy=daemon
+
+      - name: Prepare ElectroPOS.apk
+        run: cp app/build/outputs/apk/debug/*.apk ElectroPOS.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ElectroPOS-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: ElectroPOS.apk
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest ElectroPOS.apk --clobber
+          else
+            gh release create latest ElectroPOS.apk --target "${{ github.sha }}" --title "ElectroPOS Latest APK" --notes "Installable ElectroPOS Android APK built automatically via GitHub Actions."
+          fi
