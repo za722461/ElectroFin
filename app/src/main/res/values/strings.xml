@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">ElectroPOS</string>
+    <string name="app_tagline">Smart Electronics POS &amp; Installment Suite</string>
+    <string name="status_online">Online Sync Ready</string>
+    <string name="status_offline">Offline SQLite Mode</string>
+    <string name="action_sync_now">Sync Now</string>
+    <string name="error_invalid_pin">Invalid PIN. Please check your credentials and try again.</string>
+    <string name="error_permission_denied">You do not have permission for this action.</string>
+    <string name="error_insufficient_stock">Insufficient stock quantity available.</string>
+</resources>

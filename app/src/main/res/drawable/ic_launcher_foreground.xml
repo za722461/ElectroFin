@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Rounded receipt/terminal card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,26 L74,26 C77.3,26 80,28.7 80,32 L80,76 L72,71 L64,76 L54,71 L44,76 L36,71 L28,76 L28,32 C28,28.7 30.7,26 34,26 Z" />
+    <!-- Electric lightning bolt representing electronics & fast POS -->
+    <path
+        android:fillColor="#0D9488"
+        android:pathData="M57,34 L43,53 L53,53 L50,66 L65,47 L55,47 Z" />
+</vector>
