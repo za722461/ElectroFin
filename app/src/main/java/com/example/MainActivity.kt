@@ -72,8 +72,11 @@ class MainActivity : ComponentActivity() {
             val rootSettings by app.preferences.settingsFlow
                 .collectAsStateWithLifecycle(initialValue = BusinessSettings())
             val rootScope = rememberCoroutineScope()
-            val firebaseUser by remember { Firebase.auth.authStateFlow() }
-                .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+            val firebaseConfigured = app.isFirebaseConfigured
+            val firebaseUser by remember(firebaseConfigured) {
+                if (firebaseConfigured) Firebase.auth.authStateFlow() else kotlinx.coroutines.flow.flowOf(null)
+            }.collectAsStateWithLifecycle(initialValue = if (firebaseConfigured) runCatching { Firebase.auth.currentUser }.getOrNull() else null)
+            var offlineLocalUnlocked by remember { mutableStateOf(false) }
 
             val activeStrings = remember(rootSettings.language) { stringsFor(rootSettings.language) }
             val layoutDir = if (rootSettings.language == AppLanguage.URDU) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -83,22 +86,24 @@ class MainActivity : ComponentActivity() {
                 LocalLayoutDirection provides layoutDir
             ) {
                 val user = firebaseUser
-                if (user == null) {
+                if (user == null && (!offlineLocalUnlocked || firebaseConfigured)) {
                     ElectroPosTheme(themeMode = rootSettings.themeMode) {
                         GoogleAuthScreen(
                             currentLanguage = rootSettings.language,
                             onSelectLanguage = { lang ->
                                 rootScope.launch { app.preferences.setLanguage(lang) }
                             },
+                            isFirebaseConfigured = firebaseConfigured,
+                            onContinueOfflineLocal = { offlineLocalUnlocked = true },
                             onAuthSuccess = {}
                         )
                     }
                 } else {
-                    val uid = user.uid
-                    val email = user.email ?: ""
+                    val uid = user?.uid ?: ""
+                    val email = user?.email ?: if (firebaseConfigured) "" else activeStrings.offlineMode
                     key(uid) {
                         val viewModel: ElectroPosViewModel = viewModel(
-                            key = uid,
+                            key = uid.ifBlank { "offline_owner" },
                             factory = ElectroPosViewModel.Factory(app, uid, email)
                         )
                         val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -134,7 +139,9 @@ class MainActivity : ComponentActivity() {
                                     viewModel = viewModel,
                                     state = state,
                                     metrics = metrics,
-                                    snackbarHostState = snackbarHostState
+                                    snackbarHostState = snackbarHostState,
+                                    isFirebaseConfigured = firebaseConfigured,
+                                    onExitOfflineLocal = { offlineLocalUnlocked = false }
                                 )
                             }
 
@@ -179,7 +186,9 @@ private fun MainAppShell(
     viewModel: ElectroPosViewModel,
     state: com.example.ui.PosMainState,
     metrics: com.example.ui.DashboardMetrics,
-    snackbarHostState: SnackbarHostState
+    snackbarHostState: SnackbarHostState,
+    isFirebaseConfigured: Boolean,
+    onExitOfflineLocal: () -> Unit
 ) {
     val s = LocalAppStrings.current
     val navController = rememberNavController()
@@ -466,7 +475,11 @@ private fun MainAppShell(
                             onTriggerSync = { viewModel.triggerSync() },
                             onPullFromCloud = { viewModel.pullFromCloud() },
                             onSignOutGoogle = {
-                                signOutGoogle(credentialManager, scope)
+                                if (isFirebaseConfigured) {
+                                    signOutGoogle(credentialManager, scope)
+                                } else {
+                                    onExitOfflineLocal()
+                                }
                             },
                             onUpdateOwnerPin = { pin -> viewModel.updateOwnerPin(pin) },
                             onLoadSampleCatalog = { viewModel.loadSampleCatalog() },

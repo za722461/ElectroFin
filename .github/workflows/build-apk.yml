@@ -49,8 +49,33 @@ jobs:
             printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
             echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
           else
-            echo "::error::app/google-services.json is missing! Upload app/google-services.json into the app/ folder OR add a GitHub Repository Secret named GOOGLE_SERVICES_JSON with its contents."
-            exit 1
+            echo "::warning::app/google-services.json is missing! Building APK in Offline Local Mode. Add GitHub Secret GOOGLE_SERVICES_JSON for Live Cloud Firestore Sync."
+            cat << 'EOF' > app/google-services.json
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "offline-unconfigured",
+              "storage_bucket": "offline-unconfigured.firebasestorage.app"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.aistudio.electropos.kxmrpv"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  {
+                    "current_key": "offline-unconfigured"
+                  }
+                ]
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
           fi
           python3 -m json.tool app/google-services.json > /dev/null
 

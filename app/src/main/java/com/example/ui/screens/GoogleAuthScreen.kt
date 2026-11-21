@@ -36,6 +36,8 @@ import com.example.ui.theme.TealSecondary
 fun GoogleAuthScreen(
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
     onSelectLanguage: (AppLanguage) -> Unit = {},
+    isFirebaseConfigured: Boolean = true,
+    onContinueOfflineLocal: () -> Unit = {},
     onAuthSuccess: () -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -44,10 +46,14 @@ fun GoogleAuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isLoading by remember { mutableStateOf(false) }
-    var isCheckingAutoSignIn by remember { mutableStateOf(true) }
+    var isCheckingAutoSignIn by remember { mutableStateOf(isFirebaseConfigured) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isFirebaseConfigured) {
+        if (!isFirebaseConfigured) {
+            isCheckingAutoSignIn = false
+            return@LaunchedEffect
+        }
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
@@ -161,45 +167,69 @@ fun GoogleAuthScreen(
 
                     Spacer(Modifier.height(4.dp))
 
-                    Button(
-                        onClick = {
-                            errorMessage = null
-                            isLoading = true
-                            onGoogleSignInClicked(
-                                context = context,
-                                credentialManager = credentialManager,
-                                onAuthSuccess = {
-                                    isLoading = false
-                                    onAuthSuccess()
-                                },
-                                onAuthError = { msg ->
-                                    isLoading = false
-                                    errorMessage = msg
-                                },
-                                scope = scope,
-                                onAuthCancelled = {
-                                    isLoading = false
-                                }
+                    if (!isFirebaseConfigured) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Cloud Sync config (GOOGLE_SERVICES_JSON) is not present in this APK build. You can still run the full shop POS offline on this device.",
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(12.dp)
                             )
-                        },
-                        enabled = !isLoading,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("google_sign_in_button")
-                    ) {
-                        if (isLoading || isCheckingAutoSignIn) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(if (isCheckingAutoSignIn) s.checkingGoogleSession else s.signingIn)
-                        } else {
-                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
-                            Spacer(Modifier.width(10.dp))
-                            Text(s.signInWithGoogle, fontWeight = FontWeight.SemiBold)
+                        }
+                        Button(
+                            onClick = onContinueOfflineLocal,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("offline_local_continue_button")
+                        ) {
+                            Text(s.offlineMode, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                errorMessage = null
+                                isLoading = true
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onAuthError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = {
+                                        isLoading = false
+                                    }
+                                )
+                            },
+                            enabled = !isLoading,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("google_sign_in_button")
+                        ) {
+                            if (isLoading || isCheckingAutoSignIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(if (isCheckingAutoSignIn) s.checkingGoogleSession else s.signingIn)
+                            } else {
+                                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
+                                Spacer(Modifier.width(10.dp))
+                                Text(s.signInWithGoogle, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
