@@ -4,9 +4,13 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.*
+import com.example.data.preferences.AppLanguage
 import com.example.data.repository.CartItem
 import com.example.data.repository.InstallmentPlanInput
 import com.example.data.repository.PosRepository
+import com.example.ui.DashboardPeriod
+import com.example.ui.i18n.stringsFor
+import com.example.ui.screens.ReportType
 import com.example.util.SecurityUtils
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -351,5 +355,22 @@ class ElectroPosBusinessLogicTest {
         assertEquals(1, users.size)
         assertEquals(UserRole.SHOP_OWNER, users.first().role)
         assertEquals("owner", users.first().username)
+    }
+
+    @Test
+    fun `bilingual English and Urdu strings and enum translations return expected values`() {
+        val en = stringsFor(AppLanguage.ENGLISH)
+        val ur = stringsFor(AppLanguage.URDU)
+
+        assertEquals("en", AppLanguage.ENGLISH.code)
+        assertEquals("ur", AppLanguage.URDU.code)
+        assertEquals("اردو", AppLanguage.URDU.displayName)
+
+        assertNotEquals(en.navDashboard, ur.navDashboard)
+        assertNotEquals(en.navPos, ur.navPos)
+        assertNotEquals(en.categoryLabel(ProductCategory.MOBILE_PHONES), ur.categoryLabel(ProductCategory.MOBILE_PHONES))
+        assertNotEquals(en.periodLabel(DashboardPeriod.DAILY), ur.periodLabel(DashboardPeriod.DAILY))
+        assertNotEquals(en.reportTitle(ReportType.PROFIT_LOSS), ur.reportTitle(ReportType.PROFIT_LOSS))
+        assertTrue(ur.navDashboard.isNotBlank() && ur.sell.isNotBlank() && ur.confirmAndGenerateAgreement.isNotBlank())
     }
 }

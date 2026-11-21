@@ -15,6 +15,11 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "electropos_settings")
 
+enum class AppLanguage(val code: String, val displayName: String) {
+    ENGLISH("en", "English"),
+    URDU("ur", "اردو")
+}
+
 data class BusinessSettings(
     val businessName: String = "ElectroPOS Electronics",
     val businessTagline: String = "Mobiles, Appliances & Solar Solutions",
@@ -22,6 +27,7 @@ data class BusinessSettings(
     val businessAddress: String = "Main Electronics Market",
     val currencySymbol: String = "Rs.",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val language: AppLanguage = AppLanguage.ENGLISH,
     val printerPaperWidthMm: Int = 58,
     val printerMacAddress: String = "",
     val printerName: String = "No Printer Paired",
@@ -49,6 +55,7 @@ class AppPreferences(private val context: Context) {
         val BUSINESS_ADDRESS = stringPreferencesKey("business_address")
         val CURRENCY_SYMBOL = stringPreferencesKey("currency_symbol")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
         val PRINTER_WIDTH = intPreferencesKey("printer_width")
         val PRINTER_MAC = stringPreferencesKey("printer_mac")
         val PRINTER_NAME = stringPreferencesKey("printer_name")
@@ -61,6 +68,7 @@ class AppPreferences(private val context: Context) {
 
     val settingsFlow: Flow<BusinessSettings> = context.dataStore.data.map { prefs ->
         val themeStr = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
+        val langStr = prefs[Keys.APP_LANGUAGE] ?: AppLanguage.ENGLISH.name
         BusinessSettings(
             businessName = prefs[Keys.BUSINESS_NAME] ?: "ElectroPOS Electronics",
             businessTagline = prefs[Keys.BUSINESS_TAGLINE] ?: "Mobiles, Appliances & Solar Solutions",
@@ -68,6 +76,7 @@ class AppPreferences(private val context: Context) {
             businessAddress = prefs[Keys.BUSINESS_ADDRESS] ?: "Main Electronics Market",
             currencySymbol = prefs[Keys.CURRENCY_SYMBOL] ?: "Rs.",
             themeMode = enumValues<ThemeMode>().firstOrNull { it.name == themeStr } ?: ThemeMode.SYSTEM,
+            language = enumValues<AppLanguage>().firstOrNull { it.name == langStr } ?: AppLanguage.ENGLISH,
             printerPaperWidthMm = prefs[Keys.PRINTER_WIDTH] ?: 58,
             printerMacAddress = prefs[Keys.PRINTER_MAC] ?: "",
             printerName = prefs[Keys.PRINTER_NAME] ?: "No Printer Paired",
@@ -99,6 +108,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.dataStore.edit { it[Keys.APP_LANGUAGE] = language.name }
     }
 
     suspend fun setPrinterConfig(widthMm: Int, mac: String, name: String) {

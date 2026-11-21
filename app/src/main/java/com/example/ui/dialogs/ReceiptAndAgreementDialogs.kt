@@ -27,6 +27,7 @@ import com.example.data.local.SaleItemEntity
 import com.example.data.preferences.BusinessSettings
 import com.example.export.PdfAndCsvExporter
 import com.example.hardware.ThermalPrinterManager
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MonoFontFamily
 import com.example.util.FormatUtils
 import kotlinx.coroutines.launch
@@ -39,6 +40,7 @@ fun CashReceiptDialog(
     onNotify: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showThermalPreview by remember { mutableStateOf(false) }
@@ -64,7 +66,7 @@ fun CashReceiptDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {
-                Text("Cash Sale Receipt", style = MaterialTheme.typography.titleLarge)
+                Text(s.cashSaleReceipt, style = MaterialTheme.typography.titleLarge)
                 Text(sale.invoiceNumber, style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily))
             }
         },
@@ -82,7 +84,7 @@ fun CashReceiptDialog(
                 ) {
                     Text(settings.businessName, fontWeight = FontWeight.Bold)
                     TextButton(onClick = { showThermalPreview = !showThermalPreview }) {
-                        Text(if (showThermalPreview) "Standard View" else "${settings.printerPaperWidthMm}mm Thermal")
+                        Text(if (showThermalPreview) s.standardView else "${settings.printerPaperWidthMm}mm")
                     }
                 }
                 if (showThermalPreview) {
@@ -98,8 +100,8 @@ fun CashReceiptDialog(
                         )
                     }
                 } else {
-                    Text("Customer: ${sale.customerName} (${sale.customerPhone.ifBlank { "Walk-in" }})", style = MaterialTheme.typography.bodyMedium)
-                    Text("Date: ${FormatUtils.formatDateTime(sale.saleDate)}", style = MaterialTheme.typography.bodySmall)
+                    Text("${sale.customerName} (${sale.customerPhone.ifBlank { s.walkIn }})", style = MaterialTheme.typography.bodyMedium)
+                    Text(FormatUtils.formatDateTime(sale.saleDate), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
                     items.forEach { item ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -116,11 +118,11 @@ fun CashReceiptDialog(
                         }
                     }
                     HorizontalDivider()
-                    ReceiptLine("Subtotal", FormatUtils.formatCurrency(sale.subtotal, settings.currencySymbol))
-                    ReceiptLine("Discount", FormatUtils.formatCurrency(sale.discountAmount, settings.currencySymbol))
-                    ReceiptLine("Grand Total", FormatUtils.formatCurrency(sale.grandTotal, settings.currencySymbol), bold = true)
-                    ReceiptLine("Paid (${sale.paymentMethod.label})", FormatUtils.formatCurrency(sale.paidAmount, settings.currencySymbol))
-                    ReceiptLine("Remaining Balance", FormatUtils.formatCurrency(sale.remainingAmount, settings.currencySymbol))
+                    ReceiptLine(s.subtotal, FormatUtils.formatCurrency(sale.subtotal, settings.currencySymbol))
+                    ReceiptLine(s.discount, FormatUtils.formatCurrency(sale.discountAmount, settings.currencySymbol))
+                    ReceiptLine(s.grandTotal, FormatUtils.formatCurrency(sale.grandTotal, settings.currencySymbol), bold = true)
+                    ReceiptLine(s.paymentMethodLabel(sale.paymentMethod), FormatUtils.formatCurrency(sale.paidAmount, settings.currencySymbol))
+                    ReceiptLine(s.remainingBalance, FormatUtils.formatCurrency(sale.remainingAmount, settings.currencySymbol))
                 }
             }
         },
@@ -154,7 +156,7 @@ fun CashReceiptDialog(
                     ) {
                         Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Print PDF")
+                        Text(s.printPdf)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -167,10 +169,10 @@ fun CashReceiptDialog(
                     ) {
                         Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("WhatsApp PDF")
+                        Text(s.whatsAppPdf)
                     }
                     OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                        Text("Done")
+                        Text(s.done)
                     }
                 }
             }
@@ -185,12 +187,13 @@ fun InstallmentAgreementDialog(
     schedules: List<InstallmentScheduleEntity>,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {
-                Text("Installment Agreement", style = MaterialTheme.typography.titleLarge)
+                Text(s.installmentAgreement, style = MaterialTheme.typography.titleLarge)
                 Text(contract.invoiceNumber, style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily))
             }
         },
@@ -214,17 +217,17 @@ fun InstallmentAgreementDialog(
                 HorizontalDivider()
                 Text("Product: ${contract.productBrand} ${contract.productName} (${contract.productModel})", fontWeight = FontWeight.SemiBold)
                 Text("Serial/IMEI: ${contract.productSerialOrImei.ifBlank { "N/A" }}", style = MaterialTheme.typography.bodySmall)
-                ReceiptLine("Installment Price", FormatUtils.formatCurrency(contract.installmentSalePrice, settings.currencySymbol))
-                ReceiptLine("Down + Advance", FormatUtils.formatCurrency(contract.downPayment + contract.advancePayment, settings.currencySymbol))
-                ReceiptLine("Remaining Financed", FormatUtils.formatCurrency(contract.remainingAmount, settings.currencySymbol), bold = true)
-                ReceiptLine("Plan", "${contract.numberOfInstallments} x ${FormatUtils.formatCurrency(contract.installmentAmount, settings.currencySymbol)} (${contract.frequency.label})")
+                ReceiptLine(s.installmentWord, FormatUtils.formatCurrency(contract.installmentSalePrice, settings.currencySymbol))
+                ReceiptLine(s.downPlusAdvance, FormatUtils.formatCurrency(contract.downPayment + contract.advancePayment, settings.currencySymbol))
+                ReceiptLine(s.remainingFinanced, FormatUtils.formatCurrency(contract.remainingAmount, settings.currencySymbol), bold = true)
+                ReceiptLine(s.plan, "${contract.numberOfInstallments} x ${FormatUtils.formatCurrency(contract.installmentAmount, settings.currencySymbol)} (${s.frequencyLabel(contract.frequency)})")
                 HorizontalDivider()
-                Text("Generated Schedule (${schedules.size} installments)", fontWeight = FontWeight.SemiBold)
-                schedules.take(6).forEach { s ->
-                    ReceiptLine("#${s.installmentNumber} • ${FormatUtils.formatDate(s.dueDate)}", FormatUtils.formatCurrency(s.dueAmount, settings.currencySymbol))
+                Text("${s.schedule} (${schedules.size})", fontWeight = FontWeight.SemiBold)
+                schedules.take(6).forEach { item ->
+                    ReceiptLine("#${item.installmentNumber} • ${FormatUtils.formatDate(item.dueDate)}", FormatUtils.formatCurrency(item.dueAmount, settings.currencySymbol))
                 }
                 if (schedules.size > 6) {
-                    Text("... +${schedules.size - 6} more installments in PDF", style = MaterialTheme.typography.bodySmall)
+                    Text("... +${schedules.size - 6}", style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -240,7 +243,7 @@ fun InstallmentAgreementDialog(
                     ) {
                         Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Print PDF")
+                        Text(s.printPdf)
                     }
                     Button(
                         onClick = {
@@ -251,11 +254,11 @@ fun InstallmentAgreementDialog(
                     ) {
                         Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("WhatsApp PDF")
+                        Text(s.whatsAppPdf)
                     }
                 }
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                    Text("Close")
+                    Text(s.close)
                 }
             }
         }
@@ -270,6 +273,7 @@ fun InstallmentPaymentReceiptDialog(
     onNotify: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val thermalText = remember(contract, payment, settings) {
@@ -278,15 +282,15 @@ fun InstallmentPaymentReceiptDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Payment Receipt • ${payment.receiptNumber}") },
+        title = { Text("${payment.receiptNumber}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Customer: ${contract.customerName}", fontWeight = FontWeight.SemiBold)
-                Text("Contract: ${contract.invoiceNumber}", style = MaterialTheme.typography.bodySmall)
-                ReceiptLine("Amount Paid", FormatUtils.formatCurrency(payment.amountPaid, settings.currencySymbol), bold = true)
-                ReceiptLine("Late Fee Paid", FormatUtils.formatCurrency(payment.lateFeePaid, settings.currencySymbol))
-                ReceiptLine("Remaining Balance", FormatUtils.formatCurrency(contract.currentOutstanding, settings.currencySymbol), bold = true)
-                ReceiptLine("Method", payment.paymentMethod.label)
+                Text(contract.customerName, fontWeight = FontWeight.SemiBold)
+                Text(contract.invoiceNumber, style = MaterialTheme.typography.bodySmall)
+                ReceiptLine(s.amountPaid, FormatUtils.formatCurrency(payment.amountPaid, settings.currencySymbol), bold = true)
+                ReceiptLine(s.lateFeePaid, FormatUtils.formatCurrency(payment.lateFeePaid, settings.currencySymbol))
+                ReceiptLine(s.remainingBalance, FormatUtils.formatCurrency(contract.currentOutstanding, settings.currencySymbol), bold = true)
+                ReceiptLine(s.method, s.paymentMethodLabel(payment.paymentMethod))
             }
         },
         confirmButton = {
@@ -302,7 +306,7 @@ fun InstallmentPaymentReceiptDialog(
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Thermal Print")
+                        Text(s.thermalPrint)
                     }
                     Button(
                         onClick = {
@@ -311,11 +315,11 @@ fun InstallmentPaymentReceiptDialog(
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("WhatsApp PDF")
+                        Text(s.whatsAppPdf)
                     }
                 }
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                    Text("Done")
+                    Text(s.done)
                 }
             }
         }

@@ -26,6 +26,7 @@ import com.example.data.local.*
 import com.example.data.repository.InstallmentPlanInput
 import com.example.ui.components.EmptyStateBanner
 import com.example.ui.components.SyncBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.*
 import com.example.util.FormatUtils
 
@@ -43,6 +44,7 @@ fun InstallmentsScreen(
     onCollectPayment: (InstallmentContractEntity, Double, Double, PaymentMethod, String) -> Unit,
     onViewAgreement: (InstallmentContractEntity) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var selectedTab by remember {
         mutableIntStateOf(if (preselectedProductId != null) 1 else 0)
     }
@@ -55,8 +57,8 @@ fun InstallmentsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = selectedTab) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Collection Desk (${contracts.size})") })
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("New Installment Sale") })
+            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("${s.navInstallments} (${contracts.size})") })
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(s.newInstallmentSale) })
         }
 
         if (selectedTab == 0) {
@@ -91,6 +93,7 @@ private fun InstallmentCollectionDesk(
     onCollectPayment: (InstallmentContractEntity, Double, Double, PaymentMethod, String) -> Unit,
     onViewAgreement: (InstallmentContractEntity) -> Unit
 ) {
+    val str = LocalAppStrings.current
     var search by remember { mutableStateOf("") }
     var filterOverdueOnly by remember { mutableStateOf(false) }
     var collectingContract by remember { mutableStateOf<InstallmentContractEntity?>(null) }
@@ -122,7 +125,7 @@ private fun InstallmentCollectionDesk(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = { Text("Search customer name, phone, CNIC, contract #") },
+                placeholder = { Text(str.searchInstallmentPlaceholder) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -143,7 +146,7 @@ private fun InstallmentCollectionDesk(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = LossRed)
                             Text(
-                                "$totalOverdueContracts account(s) have overdue installments!",
+                                "${str.overdueInstallments}: $totalOverdueContracts",
                                 color = LossRed,
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.bodyMedium
@@ -152,7 +155,7 @@ private fun InstallmentCollectionDesk(
                         FilterChip(
                             selected = filterOverdueOnly,
                             onClick = { filterOverdueOnly = !filterOverdueOnly },
-                            label = { Text(if (filterOverdueOnly) "All" else "Overdue") }
+                            label = { Text(if (filterOverdueOnly) str.all else str.overdueOnly) }
                         )
                     }
                 }
@@ -163,8 +166,8 @@ private fun InstallmentCollectionDesk(
             item {
                 EmptyStateBanner(
                     icon = Icons.Filled.CalendarMonth,
-                    title = "No Installment Contracts",
-                    description = "Switch to New Installment Sale tab or POS Checkout -> Installment Sale to finance an electronics product."
+                    title = str.noContractsTitle,
+                    description = str.noContractsDesc
                 )
             }
         }
@@ -188,12 +191,12 @@ private fun InstallmentCollectionDesk(
                     Text("${contract.productBrand} ${contract.productName} (${contract.productSerialOrImei.ifBlank { contract.productModel }})", style = MaterialTheme.typography.bodyMedium)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(
-                            "Remaining: ${FormatUtils.formatCurrency(contract.currentOutstanding, currencySymbol)}",
+                            "${str.remainingBalance}: ${FormatUtils.formatCurrency(contract.currentOutstanding, currencySymbol)}",
                             style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
                             color = if (contract.currentOutstanding > 0) MaterialTheme.colorScheme.primary else ProfitGreen
                         )
                         Text(
-                            "Paid: $paidCount | Unpaid: $unpaidCount" + if (overdueCount > 0) " | Overdue: $overdueCount" else "",
+                            "$paidCount / ${paidCount + unpaidCount}" + if (overdueCount > 0) " • ! $overdueCount" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (overdueCount > 0) LossRed else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -205,19 +208,19 @@ private fun InstallmentCollectionDesk(
                                 onClick = { collectingContract = contract },
                                 modifier = Modifier.weight(1f).testTag("collect_emi_${contract.id}")
                             ) {
-                                Text("Receive Payment")
+                                Text(str.receivePayment)
                             }
                         }
                         FilledTonalButton(
                             onClick = { onViewAgreement(contract) },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("PDF Agreement")
+                            Text(str.pdfAgreement)
                         }
                         OutlinedButton(
                             onClick = { expandedContractId = if (isExpanded) null else contract.id }
                         ) {
-                            Text(if (isExpanded) "Hide" else "Schedule")
+                            Text(if (isExpanded) str.hide else str.schedule)
                         }
                     }
 
@@ -238,7 +241,7 @@ private fun InstallmentCollectionDesk(
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily)
                                 )
                                 Text(
-                                    text = if (isOverdue) "OVERDUE" else s.status.label,
+                                    text = if (isOverdue) str.overdueUpper else str.scheduleStatusLabel(s.status),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = when {
                                         s.status == ScheduleStatus.PAID -> ProfitGreen
@@ -251,10 +254,10 @@ private fun InstallmentCollectionDesk(
                         val contractPayments = payments.filter { it.contractId == contract.id }
                         if (contractPayments.isNotEmpty()) {
                             Spacer(Modifier.height(4.dp))
-                            Text("Payment History", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                            Text(str.paymentHistory, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
                             contractPayments.forEach { pay ->
                                 Text(
-                                    "${pay.receiptNumber} • ${FormatUtils.formatDate(pay.paymentDate)}: ${FormatUtils.formatCurrency(pay.amountPaid, currencySymbol)} (${pay.paymentMethod.label})",
+                                    "${pay.receiptNumber} • ${FormatUtils.formatDate(pay.paymentDate)}: ${FormatUtils.formatCurrency(pay.amountPaid, currencySymbol)} (${str.paymentMethodLabel(pay.paymentMethod)})",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
@@ -275,15 +278,15 @@ private fun InstallmentCollectionDesk(
 
         AlertDialog(
             onDismissRequest = { collectingContract = null },
-            title = { Text("Collect Installment (${contract.customerName})") },
+            title = { Text("${str.receivePayment} (${contract.customerName})") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Remaining Balance: ${FormatUtils.formatCurrency(contract.currentOutstanding, currencySymbol)}", fontWeight = FontWeight.Bold)
-                    Text("Standard EMI: ${FormatUtils.formatCurrency(contract.installmentAmount, currencySymbol)}", style = MaterialTheme.typography.bodySmall)
+                    Text("${str.remainingBalance}: ${FormatUtils.formatCurrency(contract.currentOutstanding, currencySymbol)}", fontWeight = FontWeight.Bold)
+                    Text("EMI: ${FormatUtils.formatCurrency(contract.installmentAmount, currencySymbol)}", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = amountStr,
                         onValueChange = { amountStr = it },
-                        label = { Text("Amount Paid (Partial, Full, or Advance)") },
+                        label = { Text(str.amountPaid) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -291,17 +294,17 @@ private fun InstallmentCollectionDesk(
                     OutlinedTextField(
                         value = lateFeeStr,
                         onValueChange = { lateFeeStr = it },
-                        label = { Text("Late Payment Charges ($currencySymbol)") },
+                        label = { Text("${str.latePaymentCharges} ($currencySymbol)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(PaymentMethod.CASH, PaymentMethod.BANK_TRANSFER, PaymentMethod.MOBILE_WALLET).forEach { m ->
-                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m.label.split(" ").first()) })
+                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(str.shortPaymentMethod(m)) })
                         }
                     }
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes / Receipt Memo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(str.notesReceiptMemo) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -310,9 +313,9 @@ private fun InstallmentCollectionDesk(
                     val late = lateFeeStr.toDoubleOrNull() ?: 0.0
                     onCollectPayment(contract, amt, late, method, notes)
                     collectingContract = null
-                }) { Text("Confirm & Receipt") }
+                }) { Text(str.confirmAndReceipt) }
             },
-            dismissButton = { TextButton(onClick = { collectingContract = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { collectingContract = null }) { Text(str.cancel) } }
         )
     }
 }
@@ -326,6 +329,7 @@ private fun NewInstallmentPlanForm(
     currencySymbol: String,
     onSubmit: (InstallmentPlanInput) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var selectedProduct by remember(products, preselectedProductId) {
         mutableStateOf(products.firstOrNull { it.id == preselectedProductId } ?: products.firstOrNull())
     }
@@ -452,24 +456,24 @@ private fun NewInstallmentPlanForm(
         if (products.isEmpty()) {
             EmptyStateBanner(
                 icon = Icons.Filled.Devices,
-                title = "No In-Stock Products",
-                description = "Add inventory products before creating an installment contract."
+                title = s.noInStockProducts,
+                description = s.addInventoryFirst
             )
             return
         }
 
-        Text("1. Product Details", style = MaterialTheme.typography.titleMedium)
+        Text(s.step1ProductDetails, style = MaterialTheme.typography.titleMedium)
         ExposedDropdownMenuBox(expanded = prodExpanded, onExpandedChange = { prodExpanded = !prodExpanded }) {
             OutlinedTextField(
                 value = selectedProduct?.let { "${it.brand} ${it.name} (${FormatUtils.formatCurrency(it.installmentPrice, currencySymbol)})" } ?: "",
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("Select Product*") },
+                label = { Text(s.selectProductReq) },
                 modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
             )
             ExposedDropdownMenu(expanded = prodExpanded, onDismissRequest = { prodExpanded = false }) {
                 products.forEach { p ->
-                    DropdownMenuItem(text = { Text("${p.brand} ${p.name} • Stock: ${p.stockQty}") }, onClick = {
+                    DropdownMenuItem(text = { Text("${p.brand} ${p.name} • ${s.stockQty}: ${p.stockQty}") }, onClick = {
                         selectedProduct = p
                         instPriceStr = p.installmentPrice.toLong().toString()
                         prodExpanded = false
@@ -479,7 +483,7 @@ private fun NewInstallmentPlanForm(
         }
         selectedProduct?.let { p ->
             Text(
-                "Category: ${p.category.displayName} | Model: ${p.modelNumber} | Cash: ${FormatUtils.formatCurrency(p.retailPrice, currencySymbol)}",
+                "${s.categoryLabel(p.category)} | ${p.modelNumber} | ${s.cashWord}: ${FormatUtils.formatCurrency(p.retailPrice, currencySymbol)}",
                 style = MaterialTheme.typography.bodySmall
             )
             when (p.category) {
@@ -487,14 +491,14 @@ private fun NewInstallmentPlanForm(
                     ElevatedCard(shape = MaterialTheme.shapes.medium) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                "Mobile IMEI Verification (Required for Mobile)",
+                                s.mobileImeiVerifyTitle,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             OutlinedTextField(
                                 value = mobileImei1,
                                 onValueChange = { mobileImei1 = it },
-                                label = { Text("Mobile IMEI 1*") },
+                                label = { Text(s.mobileImei1Req) },
                                 isError = mobileImei1.isBlank(),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("inst_mobile_imei1")
@@ -502,7 +506,7 @@ private fun NewInstallmentPlanForm(
                             OutlinedTextField(
                                 value = mobileImei2,
                                 onValueChange = { mobileImei2 = it },
-                                label = { Text("Mobile IMEI 2 (Optional)") },
+                                label = { Text(s.mobileImei2Opt) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -510,7 +514,7 @@ private fun NewInstallmentPlanForm(
                                 onClick = { mobileBoxPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (mobileBoxPhotoUri.isBlank()) "Mobile Box / Warranty Photo (Optional)" else "Box / Warranty Photo ✓")
+                                Text(if (mobileBoxPhotoUri.isBlank()) s.mobileBoxPhotoOpt else s.mobileBoxPhotoAttached)
                             }
                         }
                     }
@@ -519,7 +523,7 @@ private fun NewInstallmentPlanForm(
                     ElevatedCard(shape = MaterialTheme.shapes.medium) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                "Motorcycle / Bike Particulars & Documents",
+                                s.bikeDocsTitle,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -527,14 +531,14 @@ private fun NewInstallmentPlanForm(
                                 OutlinedTextField(
                                     value = bikeEngineNo,
                                     onValueChange = { bikeEngineNo = it },
-                                    label = { Text("Engine #") },
+                                    label = { Text(s.engineNumber) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f).testTag("inst_bike_engine")
                                 )
                                 OutlinedTextField(
                                     value = bikeChassisNo,
                                     onValueChange = { bikeChassisNo = it },
-                                    label = { Text("Chassis #") },
+                                    label = { Text(s.chassisNumber) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f).testTag("inst_bike_chassis")
                                 )
@@ -542,11 +546,11 @@ private fun NewInstallmentPlanForm(
                             OutlinedTextField(
                                 value = bikeRegNo,
                                 onValueChange = { bikeRegNo = it },
-                                label = { Text("Registration / Plate # (Optional)") },
+                                label = { Text(s.regPlateOpt) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            Text("Bike Documents (Check / Attach):", style = MaterialTheme.typography.labelMedium)
+                            Text(s.bikeDocsCheckAttach, style = MaterialTheme.typography.labelMedium)
                             listOf(
                                 "Original Invoice / File",
                                 "Smart Card / Reg Book",
@@ -567,7 +571,7 @@ private fun NewInstallmentPlanForm(
                                 onClick = { bikeDocPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (bikeDocPhotoUri.isBlank()) "Attach Bike Document / File Photo (Optional)" else "Bike Document Photo ✓")
+                                Text(if (bikeDocPhotoUri.isBlank()) s.attachBikeFilePhotoOpt else s.bikeDocAttached)
                             }
                         }
                     }
@@ -576,7 +580,7 @@ private fun NewInstallmentPlanForm(
                     OutlinedTextField(
                         value = otherSerialNo,
                         onValueChange = { otherSerialNo = it },
-                        label = { Text("Unit Serial / Model # (Optional)") },
+                        label = { Text(s.unitSerialOpt) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -585,23 +589,23 @@ private fun NewInstallmentPlanForm(
         }
 
         HorizontalDivider()
-        Text("2. Customer's Own Data (Compulsory)", style = MaterialTheme.typography.titleMedium)
+        Text(s.step2CustomerCompulsory, style = MaterialTheme.typography.titleMedium)
         Text(
-            "All 5 core personal fields marked * are required. Everything else below is optional & customizable.",
+            s.customerCompulsoryHelper,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (customers.isNotEmpty()) {
             ExposedDropdownMenuBox(expanded = custExpanded, onExpandedChange = { custExpanded = !custExpanded }) {
                 OutlinedTextField(
-                    value = selectedCustomer?.name ?: "New Customer (Fill below)",
+                    value = selectedCustomer?.name ?: s.newCustomerFillBelow,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Quick Fill Existing Customer (Optional)") },
+                    label = { Text(s.quickFillCustomerOpt) },
                     modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                 )
                 ExposedDropdownMenu(expanded = custExpanded, onDismissRequest = { custExpanded = false }) {
-                    DropdownMenuItem(text = { Text("New Customer") }, onClick = {
+                    DropdownMenuItem(text = { Text(s.newCustomer) }, onClick = {
                         selectedCustomer = null
                         custExpanded = false
                     })
@@ -629,7 +633,7 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = custName,
                 onValueChange = { custName = it },
-                label = { Text("Customer Name*") },
+                label = { Text(s.customerNameReq) },
                 isError = custName.isBlank(),
                 singleLine = true,
                 modifier = Modifier.weight(1f).testTag("inst_cust_name")
@@ -637,7 +641,7 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = fatherName,
                 onValueChange = { fatherName = it },
-                label = { Text("Father Name*") },
+                label = { Text(s.fatherNameReq) },
                 isError = fatherName.isBlank(),
                 singleLine = true,
                 modifier = Modifier.weight(1f).testTag("inst_cust_father")
@@ -647,7 +651,7 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = cnic,
                 onValueChange = { cnic = it },
-                label = { Text("CNIC Number*") },
+                label = { Text(s.cnicReq) },
                 isError = cnic.isBlank(),
                 singleLine = true,
                 modifier = Modifier.weight(1f).testTag("inst_cust_cnic")
@@ -655,7 +659,7 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = mobile,
                 onValueChange = { mobile = it },
-                label = { Text("Mobile Number*") },
+                label = { Text(s.mobileReq) },
                 isError = mobile.isBlank(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 singleLine = true,
@@ -665,13 +669,13 @@ private fun NewInstallmentPlanForm(
         OutlinedTextField(
             value = address,
             onValueChange = { address = it },
-            label = { Text("Complete Address*") },
+            label = { Text(s.completeAddressReq) },
             isError = address.isBlank(),
             modifier = Modifier.fillMaxWidth().testTag("inst_cust_address")
         )
         if (!isCustomerDataComplete) {
             Text(
-                "Compulsory Customer fields needed: ${missingCustomerFields.joinToString(", ")}",
+                "${s.fillCompulsoryCustomerBtn} (${missingCustomerFields.joinToString(", ")})",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )
@@ -681,7 +685,7 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = whatsapp,
                 onValueChange = { whatsapp = it },
-                label = { Text("WhatsApp # (Optional)") },
+                label = { Text(s.whatsappOpt) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
@@ -689,42 +693,42 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = city,
                 onValueChange = { city = it },
-                label = { Text("City (Optional)") },
+                label = { Text(s.cityOpt) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        Text("3. KYC Photos & Documents (Optional)", style = MaterialTheme.typography.titleMedium)
+        Text(s.step3KycPhotosOpt, style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
                 onClick = { custPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 modifier = Modifier.weight(1f)
-            ) { Text(if (photoUri.isBlank()) "Photo (Opt)" else "Photo ✓") }
+            ) { Text(if (photoUri.isBlank()) s.photoOpt else s.photoChecked) }
             OutlinedButton(
                 onClick = { cnicFrontPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 modifier = Modifier.weight(1f)
-            ) { Text(if (cnicFrontUri.isBlank()) "CNIC Front" else "Front ✓") }
+            ) { Text(if (cnicFrontUri.isBlank()) s.cnicFront else s.cnicFrontChecked) }
             OutlinedButton(
                 onClick = { cnicBackPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 modifier = Modifier.weight(1f)
-            ) { Text(if (cnicBackUri.isBlank()) "CNIC Back" else "Back ✓") }
+            ) { Text(if (cnicBackUri.isBlank()) s.cnicBack else s.cnicBackChecked) }
         }
 
         HorizontalDivider()
-        Text("4. Guarantor Details (Optional)", style = MaterialTheme.typography.titleMedium)
+        Text(s.step4GuarantorOpt, style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = guarantorName,
                 onValueChange = { guarantorName = it },
-                label = { Text("Guarantor Name (Optional)") },
+                label = { Text(s.guarantorNameOpt) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
             OutlinedTextField(
                 value = guarantorCnic,
                 onValueChange = { guarantorCnic = it },
-                label = { Text("Guarantor CNIC (Optional)") },
+                label = { Text(s.guarantorCnicOpt) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -733,7 +737,7 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = guarantorPhone,
                 onValueChange = { guarantorPhone = it },
-                label = { Text("Guarantor Phone (Optional)") },
+                label = { Text(s.guarantorPhoneOpt) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
@@ -741,19 +745,19 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = guarantorAddress,
                 onValueChange = { guarantorAddress = it },
-                label = { Text("Guarantor Address (Opt)") },
+                label = { Text(s.guarantorAddressOpt) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
         }
 
         HorizontalDivider()
-        Text("5. Custom Installment Plan (Optional & Customizable)", style = MaterialTheme.typography.titleMedium)
+        Text(s.step5CustomPlan, style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = instPriceStr,
                 onValueChange = { instPriceStr = it },
-                label = { Text("Custom Total Price") },
+                label = { Text(s.customTotalPrice) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
@@ -761,7 +765,7 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = discountStr,
                 onValueChange = { discountStr = it },
-                label = { Text("Discount (Optional)") },
+                label = { Text(s.discountOpt) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
@@ -771,7 +775,7 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = downPayStr,
                 onValueChange = { downPayStr = it },
-                label = { Text("Down Payment (Opt)") },
+                label = { Text(s.downPaymentOpt) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
@@ -779,20 +783,19 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = advanceStr,
                 onValueChange = { advanceStr = it },
-                label = { Text("Advance Pay (Opt)") },
+                label = { Text(s.advancePayOpt) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
         }
-        // Quick Down Payment % Presets (Optional)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0, 10, 20, 30).forEach { pct ->
                 val targetAmt = ((instPrice * pct) / 100.0).toLong().toString()
                 FilterChip(
                     selected = downPayStr == targetAmt,
                     onClick = { downPayStr = targetAmt },
-                    label = { Text(if (pct == 0) "No Down Pay" else "$pct%") }
+                    label = { Text(if (pct == 0) s.noDownPay else "$pct%") }
                 )
             }
         }
@@ -800,7 +803,7 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = countStr,
                 onValueChange = { countStr = it },
-                label = { Text("# Installments (Custom)") },
+                label = { Text(s.numInstallmentsCustom) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
@@ -808,14 +811,13 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = customEmiStr,
                 onValueChange = { customEmiStr = it },
-                label = { Text("Custom EMI (Optional)") },
-                placeholder = { Text("Auto") },
+                label = { Text(s.customEmiOpt) },
+                placeholder = { Text(s.autoHint) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
         }
-        // Quick Installment Count Presets
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(3, 6, 9, 12, 18, 24).forEach { n ->
                 FilterChip(
@@ -826,7 +828,6 @@ private fun NewInstallmentPlanForm(
             }
         }
 
-        // Schedule Cycle & Custom Interval Days
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(
                 selected = !useCustomDays && frequency == InstallmentFrequency.MONTHLY,
@@ -835,7 +836,7 @@ private fun NewInstallmentPlanForm(
                     frequency = InstallmentFrequency.MONTHLY
                     firstDueDateMillis = FormatUtils.addPeriodMillis(startDateMillis, 1, false)
                 },
-                label = { Text("Monthly") }
+                label = { Text(s.frequencyLabel(InstallmentFrequency.MONTHLY)) }
             )
             FilterChip(
                 selected = !useCustomDays && frequency == InstallmentFrequency.WEEKLY,
@@ -844,7 +845,7 @@ private fun NewInstallmentPlanForm(
                     frequency = InstallmentFrequency.WEEKLY
                     firstDueDateMillis = FormatUtils.addPeriodMillis(startDateMillis, 1, true)
                 },
-                label = { Text("Weekly") }
+                label = { Text(s.frequencyLabel(InstallmentFrequency.WEEKLY)) }
             )
             FilterChip(
                 selected = useCustomDays,
@@ -853,7 +854,7 @@ private fun NewInstallmentPlanForm(
                     val d = customDaysStr.toIntOrNull()?.coerceAtLeast(1) ?: 15
                     firstDueDateMillis = FormatUtils.addDaysMillis(startDateMillis, d)
                 },
-                label = { Text("Custom Days") }
+                label = { Text(s.customDays) }
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -861,7 +862,7 @@ private fun NewInstallmentPlanForm(
                 OutlinedTextField(
                     value = customDaysStr,
                     onValueChange = { customDaysStr = it },
-                    label = { Text("Interval Days*") },
+                    label = { Text(s.intervalDaysReq) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.weight(1f)
@@ -870,21 +871,20 @@ private fun NewInstallmentPlanForm(
             OutlinedTextField(
                 value = lateFeeStr,
                 onValueChange = { lateFeeStr = it },
-                label = { Text("Late Charge/Day (Opt)") },
+                label = { Text(s.lateChargePerDayOpt) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        // Custom Start Date & First Due Date Pickers
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = { showStartDatePicker = true },
                 modifier = Modifier.weight(1f)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Start Date (Custom)", style = MaterialTheme.typography.labelSmall)
+                    Text(s.startDateCustom, style = MaterialTheme.typography.labelSmall)
                     Text(FormatUtils.formatDate(startDateMillis), fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -893,7 +893,7 @@ private fun NewInstallmentPlanForm(
                 modifier = Modifier.weight(1f)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("1st Due Date (Custom)", style = MaterialTheme.typography.labelSmall)
+                    Text(s.firstDueDateCustom, style = MaterialTheme.typography.labelSmall)
                     Text(FormatUtils.formatDate(firstDueDateMillis), fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -904,12 +904,11 @@ private fun NewInstallmentPlanForm(
                 FilterChip(
                     selected = method == m,
                     onClick = { method = m },
-                    label = { Text("Pay: ${m.label.split(" ").first()}") }
+                    label = { Text(s.shortPaymentMethod(m)) }
                 )
             }
         }
 
-        // Live Calculation Summary Box
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -918,20 +917,19 @@ private fun NewInstallmentPlanForm(
                 .padding(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Custom Installment Plan Preview", fontWeight = FontWeight.Bold)
+                Text(s.customPlanPreview, fontWeight = FontWeight.Bold)
                 Text(
-                    "Remaining Financed: ${FormatUtils.formatCurrency(remaining, currencySymbol)}",
+                    "${s.remainingFinanced}: ${FormatUtils.formatCurrency(remaining, currencySymbol)}",
                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily)
                 )
-                val cycleLabel = if (useCustomDays) "Every ${customDays ?: 15} Days" else frequency.label
+                val cycleLabel = if (useCustomDays) "${customDays ?: 15}d" else s.frequencyLabel(frequency)
                 Text(
-                    "$count ($cycleLabel) × ${FormatUtils.formatCurrency(perInstallment, currencySymbol)}" +
-                        if (customEmi != null) " (Custom EMI)" else "",
+                    "$count ($cycleLabel) × ${FormatUtils.formatCurrency(perInstallment, currencySymbol)}",
                     style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    "First Due: ${FormatUtils.formatDate(firstDueDateMillis)}",
+                    "${s.firstDueDateCustom}: ${FormatUtils.formatDate(firstDueDateMillis)}",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -992,9 +990,9 @@ private fun NewInstallmentPlanForm(
         ) {
             Text(
                 when {
-                    !isCustomerDataComplete -> "Fill Compulsory Customer Data*"
-                    !isMobileImeiValid -> "Enter Mobile IMEI Number*"
-                    else -> "Confirm Sale & Generate PDF Agreement"
+                    !isCustomerDataComplete -> s.fillCompulsoryCustomerBtn
+                    !isMobileImeiValid -> s.enterMobileImeiBtn
+                    else -> s.confirmAndGenerateAgreement
                 }
             )
         }
@@ -1010,10 +1008,10 @@ private fun NewInstallmentPlanForm(
                         startDateMillis = picked
                     }
                     showStartDatePicker = false
-                }) { Text("Set Date") }
+                }) { Text(s.setDate) }
             },
             dismissButton = {
-                TextButton(onClick = { showStartDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showStartDatePicker = false }) { Text(s.cancel) }
             }
         ) {
             DatePicker(state = pickerState)
@@ -1030,10 +1028,10 @@ private fun NewInstallmentPlanForm(
                         firstDueDateMillis = picked
                     }
                     showDueDatePicker = false
-                }) { Text("Set Date") }
+                }) { Text(s.setDate) }
             },
             dismissButton = {
-                TextButton(onClick = { showDueDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDueDatePicker = false }) { Text(s.cancel) }
             }
         ) {
             DatePicker(state = pickerState)

@@ -7,8 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,13 +26,19 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
+import com.example.data.preferences.AppLanguage
+import com.example.ui.i18n.LanguageTogglePill
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.CobaltPrimary
 import com.example.ui.theme.TealSecondary
 
 @Composable
 fun GoogleAuthScreen(
+    currentLanguage: AppLanguage = AppLanguage.ENGLISH,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     onAuthSuccess: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -79,6 +85,11 @@ fun GoogleAuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            LanguageTogglePill(
+                currentLanguage = currentLanguage,
+                onSelectLanguage = onSelectLanguage
+            )
+            Spacer(Modifier.height(18.dp))
             Image(
                 painter = painterResource(id = R.drawable.img_store_logo),
                 contentDescription = "ElectroPOS store emblem",
@@ -88,14 +99,14 @@ fun GoogleAuthScreen(
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "ElectroPOS Cloud Sync",
+                text = s.googleAuthTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Sign in with Google to enable Live Cloud Firestore Sync, automatic backup, and multi-device restore for your shop.",
+                text = s.googleAuthSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -116,7 +127,7 @@ fun GoogleAuthScreen(
                     ) {
                         Icon(Icons.Filled.CloudDone, contentDescription = null, tint = TealSecondary)
                         Text(
-                            text = "Offline-First + Live Cloud Firestore",
+                            text = s.googleAuthOfflineFirstTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -127,7 +138,7 @@ fun GoogleAuthScreen(
                     ) {
                         Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = CobaltPrimary)
                         Text(
-                            text = "Private Shop Owner Vault — your data is isolated to your Google account.",
+                            text = s.googleAuthVaultSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -184,11 +195,11 @@ fun GoogleAuthScreen(
                                 strokeWidth = 2.dp
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text(if (isCheckingAutoSignIn) "Checking Google Session..." else "Signing in...")
+                            Text(if (isCheckingAutoSignIn) s.checkingGoogleSession else s.signingIn)
                         } else {
-                            Icon(Icons.Filled.Login, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
                             Spacer(Modifier.width(10.dp))
-                            Text("Sign in with Google", fontWeight = FontWeight.SemiBold)
+                            Text(s.signInWithGoogle, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

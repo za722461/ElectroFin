@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.*
+import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.AppPreferences
 import com.example.data.preferences.BusinessSettings
 import com.example.data.repository.CartItem
@@ -594,6 +595,10 @@ class ElectroPosViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { prefs.setThemeMode(mode) }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch { prefs.setLanguage(language) }
     }
 
     fun updateBusinessProfile(name: String, tagline: String, phone: String, address: String, currency: String, terms: String) {

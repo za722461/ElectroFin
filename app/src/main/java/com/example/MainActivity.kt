@@ -12,7 +12,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,15 +25,20 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.auth.authStateFlow
 import com.example.auth.signOutGoogle
+import com.example.data.preferences.AppLanguage
+import com.example.data.preferences.BusinessSettings
 import com.example.ui.ElectroPosViewModel
 import com.example.ui.components.PosTopBar
 import com.example.ui.dialogs.CashReceiptDialog
 import com.example.ui.dialogs.InstallmentAgreementDialog
 import com.example.ui.dialogs.InstallmentPaymentReceiptDialog
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.stringsFor
 import com.example.ui.screens.*
 import com.example.ui.theme.ElectroPosTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 object AppRoutes {
     const val DASHBOARD = "dashboard"
@@ -62,84 +69,103 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as ElectroPosApp
         setContent {
+            val rootSettings by app.preferences.settingsFlow
+                .collectAsStateWithLifecycle(initialValue = BusinessSettings())
+            val rootScope = rememberCoroutineScope()
             val firebaseUser by remember { Firebase.auth.authStateFlow() }
                 .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
-            val user = firebaseUser
-            if (user == null) {
-                ElectroPosTheme {
-                    GoogleAuthScreen(onAuthSuccess = {})
-                }
-            } else {
-                val uid = user.uid
-                val email = user.email ?: ""
-                key(uid) {
-                    val viewModel: ElectroPosViewModel = viewModel(
-                        key = uid,
-                        factory = ElectroPosViewModel.Factory(app, uid, email)
-                    )
-                    val state by viewModel.uiState.collectAsStateWithLifecycle()
-                    val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
-                    val cashReceipt by viewModel.lastCashSaleReceipt.collectAsStateWithLifecycle()
-                    val agreement by viewModel.lastInstallmentAgreement.collectAsStateWithLifecycle()
-                    val instReceipt by viewModel.lastInstallmentReceipt.collectAsStateWithLifecycle()
+            val activeStrings = remember(rootSettings.language) { stringsFor(rootSettings.language) }
+            val layoutDir = if (rootSettings.language == AppLanguage.URDU) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-                    val snackbarHostState = remember { SnackbarHostState() }
-                    LaunchedEffect(Unit) {
-                        viewModel.snackbarMessage.collect { msg ->
-                            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
-                        }
+            CompositionLocalProvider(
+                LocalAppStrings provides activeStrings,
+                LocalLayoutDirection provides layoutDir
+            ) {
+                val user = firebaseUser
+                if (user == null) {
+                    ElectroPosTheme(themeMode = rootSettings.themeMode) {
+                        GoogleAuthScreen(
+                            currentLanguage = rootSettings.language,
+                            onSelectLanguage = { lang ->
+                                rootScope.launch { app.preferences.setLanguage(lang) }
+                            },
+                            onAuthSuccess = {}
+                        )
                     }
+                } else {
+                    val uid = user.uid
+                    val email = user.email ?: ""
+                    key(uid) {
+                        val viewModel: ElectroPosViewModel = viewModel(
+                            key = uid,
+                            factory = ElectroPosViewModel.Factory(app, uid, email)
+                        )
+                        val state by viewModel.uiState.collectAsStateWithLifecycle()
+                        val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
+                        val cashReceipt by viewModel.lastCashSaleReceipt.collectAsStateWithLifecycle()
+                        val agreement by viewModel.lastInstallmentAgreement.collectAsStateWithLifecycle()
+                        val instReceipt by viewModel.lastInstallmentReceipt.collectAsStateWithLifecycle()
 
-                    ElectroPosTheme(themeMode = state.settings.themeMode) {
-                        val activeUser = state.activeUser
-                        if (activeUser == null) {
-                            Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
-                                Box(Modifier.padding(innerPadding)) {
-                                    AuthPinScreen(
-                                        users = state.users,
-                                        businessName = state.settings.businessName,
-                                        isOnline = state.isOnline,
-                                        onLogin = { owner, pin, cb -> viewModel.loginWithPin(owner, pin, cb) }
-                                    )
-                                }
+                        val snackbarHostState = remember { SnackbarHostState() }
+                        LaunchedEffect(Unit) {
+                            viewModel.snackbarMessage.collect { msg ->
+                                snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
                             }
-                        } else {
-                            MainAppShell(
-                                viewModel = viewModel,
-                                state = state,
-                                metrics = metrics,
-                                snackbarHostState = snackbarHostState
-                            )
                         }
 
-                        cashReceipt?.let { (sale, items) ->
-                            CashReceiptDialog(
-                                settings = state.settings,
-                                sale = sale,
-                                items = items,
-                                onNotify = { viewModel.emitMessage(it) },
-                                onDismiss = { viewModel.clearLastCashReceipt() }
-                            )
-                        }
+                        ElectroPosTheme(themeMode = state.settings.themeMode) {
+                            val activeUser = state.activeUser
+                            if (activeUser == null) {
+                                Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
+                                    Box(Modifier.padding(innerPadding)) {
+                                        AuthPinScreen(
+                                            users = state.users,
+                                            businessName = state.settings.businessName,
+                                            isOnline = state.isOnline,
+                                            currentLanguage = state.settings.language,
+                                            onSelectLanguage = { viewModel.setLanguage(it) },
+                                            onLogin = { owner, pin, cb -> viewModel.loginWithPin(owner, pin, cb) }
+                                        )
+                                    }
+                                }
+                            } else {
+                                MainAppShell(
+                                    viewModel = viewModel,
+                                    state = state,
+                                    metrics = metrics,
+                                    snackbarHostState = snackbarHostState
+                                )
+                            }
 
-                        agreement?.let { (contract, schedules) ->
-                            InstallmentAgreementDialog(
-                                settings = state.settings,
-                                contract = contract,
-                                schedules = schedules,
-                                onDismiss = { viewModel.clearLastAgreement() }
-                            )
-                        }
+                            cashReceipt?.let { (sale, items) ->
+                                CashReceiptDialog(
+                                    settings = state.settings,
+                                    sale = sale,
+                                    items = items,
+                                    onNotify = { viewModel.emitMessage(it) },
+                                    onDismiss = { viewModel.clearLastCashReceipt() }
+                                )
+                            }
 
-                        instReceipt?.let { (contract, payment) ->
-                            InstallmentPaymentReceiptDialog(
-                                settings = state.settings,
-                                contract = contract,
-                                payment = payment,
-                                onNotify = { viewModel.emitMessage(it) },
-                                onDismiss = { viewModel.clearLastInstallmentReceipt() }
-                            )
+                            agreement?.let { (contract, schedules) ->
+                                InstallmentAgreementDialog(
+                                    settings = state.settings,
+                                    contract = contract,
+                                    schedules = schedules,
+                                    onDismiss = { viewModel.clearLastAgreement() }
+                                )
+                            }
+
+                            instReceipt?.let { (contract, payment) ->
+                                InstallmentPaymentReceiptDialog(
+                                    settings = state.settings,
+                                    contract = contract,
+                                    payment = payment,
+                                    onNotify = { viewModel.emitMessage(it) },
+                                    onDismiss = { viewModel.clearLastInstallmentReceipt() }
+                                )
+                            }
                         }
                     }
                 }
@@ -155,6 +181,7 @@ private fun MainAppShell(
     metrics: com.example.ui.DashboardMetrics,
     snackbarHostState: SnackbarHostState
 ) {
+    val s = LocalAppStrings.current
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     val credentialManager = remember(navController.context) { CredentialManager.create(navController.context) }
@@ -163,32 +190,32 @@ private fun MainAppShell(
     var preselectedInstallmentProductId by remember { mutableStateOf<Long?>(null) }
     var installmentLaunchKey by remember { mutableIntStateOf(0) }
 
-    val primaryTabs = remember {
+    val primaryTabs = remember(s) {
         listOf(
-            NavTabItem(AppRoutes.DASHBOARD, "Dashboard", Icons.Filled.Dashboard),
-            NavTabItem(AppRoutes.POS, "POS", Icons.Filled.PointOfSale),
-            NavTabItem(AppRoutes.PRODUCTS, "Products", Icons.Filled.Devices),
-            NavTabItem(AppRoutes.INSTALLMENTS, "Installments", Icons.Filled.CalendarMonth),
-            NavTabItem(AppRoutes.MORE, "More", Icons.Filled.Apps)
+            NavTabItem(AppRoutes.DASHBOARD, s.navDashboard, Icons.Filled.Dashboard),
+            NavTabItem(AppRoutes.POS, s.navPos, Icons.Filled.PointOfSale),
+            NavTabItem(AppRoutes.PRODUCTS, s.navProducts, Icons.Filled.Devices),
+            NavTabItem(AppRoutes.INSTALLMENTS, s.navInstallments, Icons.Filled.CalendarMonth),
+            NavTabItem(AppRoutes.MORE, s.navMore, Icons.Filled.Apps)
         )
     }
 
     val isPrimaryTab = primaryTabs.any { it.route == currentRoute }
     val screenTitle = when (currentRoute) {
         AppRoutes.DASHBOARD -> state.settings.businessName
-        AppRoutes.POS -> "POS / New Sale"
-        AppRoutes.PRODUCTS -> "Electronics Catalog"
-        AppRoutes.INSTALLMENTS -> "Installments & Collection"
-        AppRoutes.MORE -> "All Business Modules"
-        AppRoutes.INVENTORY -> "Inventory & Stock"
-        AppRoutes.PURCHASES -> "Stock Purchases"
-        AppRoutes.CUSTOMERS -> "Customers & Ledgers"
-        AppRoutes.SUPPLIERS -> "Suppliers & Payables"
-        AppRoutes.EXPENSES -> "Expense Management"
-        AppRoutes.CASHBOOK -> "Cashbook & Double-Entry"
-        AppRoutes.REPORTS -> "Reports & Analytics"
-        AppRoutes.RETURNS -> "Returns & Warranty"
-        AppRoutes.SETTINGS -> "Settings & Owner"
+        AppRoutes.POS -> s.titlePos
+        AppRoutes.PRODUCTS -> s.titleProducts
+        AppRoutes.INSTALLMENTS -> s.titleInstallments
+        AppRoutes.MORE -> s.titleMore
+        AppRoutes.INVENTORY -> s.titleInventory
+        AppRoutes.PURCHASES -> s.titlePurchases
+        AppRoutes.CUSTOMERS -> s.titleCustomers
+        AppRoutes.SUPPLIERS -> s.titleSuppliers
+        AppRoutes.EXPENSES -> s.titleExpenses
+        AppRoutes.CASHBOOK -> s.titleCashbook
+        AppRoutes.REPORTS -> s.titleReports
+        AppRoutes.RETURNS -> s.titleReturns
+        AppRoutes.SETTINGS -> s.titleSettings
         else -> "ElectroPOS"
     }
 
@@ -236,7 +263,7 @@ private fun MainAppShell(
                         navigationIcon = if (!isPrimaryTab) {
                             {
                                 IconButton(onClick = { navController.popBackStack() }) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate back")
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.navigateBack)
                                 }
                             }
                         } else null
@@ -343,7 +370,11 @@ private fun MainAppShell(
                         )
                     }
                     composable(AppRoutes.MORE) {
-                        MoreHubScreen(onNavigateRoute = { navigateTo(it) })
+                        MoreHubScreen(
+                            currentLanguage = state.settings.language,
+                            onSelectLanguage = { viewModel.setLanguage(it) },
+                            onNavigateRoute = { navigateTo(it) }
+                        )
                     }
                     composable(AppRoutes.INVENTORY) {
                         InventoryScreen(
@@ -428,6 +459,7 @@ private fun MainAppShell(
                             auditLogs = state.auditLogs,
                             syncHistory = state.syncHistory,
                             onThemeChange = { viewModel.setThemeMode(it) },
+                            onLanguageChange = { viewModel.setLanguage(it) },
                             onSaveProfile = { n, t, p, a, c, terms -> viewModel.updateBusinessProfile(n, t, p, a, c, terms) },
                             onSetPrinter = { w, mac, name -> viewModel.setPrinterConfig(w, mac, name) },
                             onSaveSyncConfig = { url, tok, auto -> viewModel.setSyncConfig(url, tok, auto) },

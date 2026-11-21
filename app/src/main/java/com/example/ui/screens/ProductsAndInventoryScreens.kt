@@ -28,6 +28,7 @@ import coil.compose.AsyncImage
 import com.example.data.local.*
 import com.example.ui.components.EmptyStateBanner
 import com.example.ui.components.SyncBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LossRed
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ProfitGreen
@@ -44,6 +45,7 @@ fun ProductsScreen(
     onSellOnInstallment: (ProductEntity) -> Unit,
     onLoadSampleCatalog: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     var search by remember { mutableStateOf("") }
     var selectedCat by remember { mutableStateOf<ProductCategory?>(null) }
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
@@ -68,7 +70,7 @@ fun ProductsScreen(
                         showForm = true
                     },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Add Product") },
+                    text = { Text(s.addProduct) },
                     modifier = Modifier.testTag("add_product_fab")
                 )
             }
@@ -79,20 +81,20 @@ fun ProductsScreen(
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    placeholder = { Text("Search product, brand, model, barcode, IMEI") },
+                    placeholder = { Text(s.searchProductsPlaceholder) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
-                        FilterChip(selected = selectedCat == null, onClick = { selectedCat = null }, label = { Text("All (${products.size})") })
+                        FilterChip(selected = selectedCat == null, onClick = { selectedCat = null }, label = { Text("${s.all} (${products.size})") })
                     }
                     items(ProductCategory.entries) { cat ->
                         FilterChip(
                             selected = selectedCat == cat,
                             onClick = { selectedCat = if (selectedCat == cat) null else cat },
-                            label = { Text(cat.displayName) }
+                            label = { Text(s.categoryLabel(cat)) }
                         )
                     }
                 }
@@ -107,9 +109,9 @@ fun ProductsScreen(
                     item {
                         EmptyStateBanner(
                             icon = Icons.Filled.Devices,
-                            title = "No Products Found",
-                            description = "Tap Add Product to register electronics with IMEI, pricing tiers, variations, and warranty.",
-                            actionLabel = if (products.isEmpty()) "Load Starter Catalog" else null,
+                            title = s.noProductsFound,
+                            description = s.noProductsFoundDesc,
+                            actionLabel = if (products.isEmpty()) s.loadStarterCatalog else null,
                             onAction = if (products.isEmpty()) onLoadSampleCatalog else null
                         )
                     }
@@ -142,12 +144,12 @@ fun ProductsScreen(
                                     Text("${p.brand} ${p.name}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                     SyncBadge(p.syncStatus)
                                 }
-                                Text("${p.category.displayName} • ${p.modelNumber} • ${p.variations}", style = MaterialTheme.typography.bodySmall)
+                                Text("${s.categoryLabel(p.category)} • ${p.modelNumber} • ${p.variations}", style = MaterialTheme.typography.bodySmall)
                                 if (p.serialOrImei.isNotBlank()) {
-                                    Text("IMEI/SN: ${p.serialOrImei} • Warranty: ${p.warrantyMonths}m", style = MaterialTheme.typography.labelSmall)
+                                    Text("IMEI/SN: ${p.serialOrImei} • ${p.warrantyMonths}m", style = MaterialTheme.typography.labelSmall)
                                 }
                                 Text(
-                                    "Retail: ${FormatUtils.formatCurrency(p.retailPrice, currencySymbol)} | EMI: ${FormatUtils.formatCurrency(p.installmentPrice, currencySymbol)} | Stock: ${p.stockQty}",
+                                    "${s.cashWord}: ${FormatUtils.formatCurrency(p.retailPrice, currencySymbol)} | EMI: ${FormatUtils.formatCurrency(p.installmentPrice, currencySymbol)} | ${s.stockQty}: ${p.stockQty}",
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                                     color = if (p.stockQty <= p.minStockAlert) LossRed else MaterialTheme.colorScheme.primary
                                 )
@@ -158,7 +160,7 @@ fun ProductsScreen(
                                         onClick = { sellingProduct = p },
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                     ) {
-                                        Text("Sell")
+                                        Text(s.sell)
                                     }
                                 }
                                 if (canEdit) {
@@ -182,12 +184,12 @@ fun ProductsScreen(
     sellingProduct?.let { prod ->
         AlertDialog(
             onDismissRequest = { sellingProduct = null },
-            title = { Text("Sell ${prod.brand} ${prod.name}") },
+            title = { Text("${s.sell} ${prod.brand} ${prod.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Cash Price: ${FormatUtils.formatCurrency(prod.retailPrice, currencySymbol)}\n" +
-                            "Installment Price: ${FormatUtils.formatCurrency(prod.installmentPrice, currencySymbol)}",
+                        "${s.cashWord}: ${FormatUtils.formatCurrency(prod.retailPrice, currencySymbol)}\n" +
+                            "${s.installmentWord}: ${FormatUtils.formatCurrency(prod.installmentPrice, currencySymbol)}",
                         style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily)
                     )
                     Button(
@@ -199,7 +201,7 @@ fun ProductsScreen(
                     ) {
                         Icon(Icons.Filled.Payments, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("A. Sell on Cash")
+                        Text(s.cashSaleOption)
                     }
                     FilledTonalButton(
                         onClick = {
@@ -210,13 +212,13 @@ fun ProductsScreen(
                     ) {
                         Icon(Icons.Filled.Badge, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("B. Sell on Installment (KYC & Docs)")
+                        Text(s.installmentSaleOption)
                     }
                 }
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { sellingProduct = null }) { Text("Cancel") }
+                TextButton(onClick = { sellingProduct = null }) { Text(s.cancel) }
             }
         )
     }
@@ -239,6 +241,7 @@ private fun ProductEditorDialog(
     onDismiss: () -> Unit,
     onSave: (ProductEntity) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var category by remember { mutableStateOf(initial?.category ?: ProductCategory.MOBILE_PHONES) }
     var brand by remember { mutableStateOf(initial?.brand ?: "") }
@@ -264,7 +267,7 @@ private fun ProductEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add Electronics Product" else "Edit Product") },
+        title = { Text(if (initial == null) s.addElectronicsProduct else s.editProduct) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
@@ -276,52 +279,52 @@ private fun ProductEditorDialog(
                 ) {
                     Icon(Icons.Filled.PhotoLibrary, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (imageUri.isBlank()) "Pick Product Image (Zero-Permission)" else "Change Product Image")
+                    Text(if (imageUri.isBlank()) s.pickProductImage else s.changeProductImage)
                 }
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Product Name*") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.productNameReq) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 ExposedDropdownMenuBox(expanded = catExpanded, onExpandedChange = { catExpanded = !catExpanded }) {
                     OutlinedTextField(
-                        value = category.displayName,
+                        value = s.categoryLabel(category),
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Category") },
+                        label = { Text(s.category) },
                         modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                     )
                     ExposedDropdownMenu(expanded = catExpanded, onDismissRequest = { catExpanded = false }) {
                         ProductCategory.entries.forEach { c ->
-                            DropdownMenuItem(text = { Text(c.displayName) }, onClick = { category = c; catExpanded = false })
+                            DropdownMenuItem(text = { Text(s.categoryLabel(c)) }, onClick = { category = c; catExpanded = false })
                         }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = brand, onValueChange = { brand = it }, label = { Text("Brand*") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Model #") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = brand, onValueChange = { brand = it }, label = { Text(s.brandReq) }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text(s.modelNo) }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = barcode, onValueChange = { barcode = it }, label = { Text("Barcode/QR") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = barcode, onValueChange = { barcode = it }, label = { Text(s.barcodeQr) }, singleLine = true, modifier = Modifier.weight(1f))
                     val serialLabel = when (category) {
-                        ProductCategory.MOBILE_PHONES -> "Mobile IMEI Number"
-                        ProductCategory.MOTORCYCLES -> "Engine # / Chassis #"
-                        else -> "Serial / Model ID"
+                        ProductCategory.MOBILE_PHONES -> s.mobileImeiNumber
+                        ProductCategory.MOTORCYCLES -> s.engineChassisNo
+                        else -> s.serialModelId
                     }
                     OutlinedTextField(value = imei, onValueChange = { imei = it }, label = { Text(serialLabel) }, singleLine = true, modifier = Modifier.weight(1f))
                 }
-                OutlinedTextField(value = variations, onValueChange = { variations = it }, label = { Text("Variations (Color, RAM, Storage, Size)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = variations, onValueChange = { variations = it }, label = { Text(s.variationsLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = purchasePrice, onValueChange = { purchasePrice = it }, label = { Text("Buy ($currencySymbol)*") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = wholesalePrice, onValueChange = { wholesalePrice = it }, label = { Text("Wholesale") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = purchasePrice, onValueChange = { purchasePrice = it }, label = { Text("${s.purchasesWord} ($currencySymbol)*") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = wholesalePrice, onValueChange = { wholesalePrice = it }, label = { Text(s.wholesale) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = retailPrice, onValueChange = { retailPrice = it }, label = { Text("Retail ($currencySymbol)*") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = installmentPrice, onValueChange = { installmentPrice = it }, label = { Text("Installment ($currencySymbol)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = retailPrice, onValueChange = { retailPrice = it }, label = { Text("${s.cashWord} ($currencySymbol)*") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = installmentPrice, onValueChange = { installmentPrice = it }, label = { Text("${s.installmentWord} ($currencySymbol)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = stockQty, onValueChange = { stockQty = it }, label = { Text("Stock Qty") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = minAlert, onValueChange = { minAlert = it }, label = { Text("Min Alert") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = warrantyMonths, onValueChange = { warrantyMonths = it }, label = { Text("Warranty(m)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = stockQty, onValueChange = { stockQty = it }, label = { Text(s.stockQty) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = minAlert, onValueChange = { minAlert = it }, label = { Text(s.minAlert) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = warrantyMonths, onValueChange = { warrantyMonths = it }, label = { Text(s.warrantyMonthsLabel) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                 }
-                OutlinedTextField(value = supplierName, onValueChange = { supplierName = it }, label = { Text("Supplier Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = supplierName, onValueChange = { supplierName = it }, label = { Text(s.supplierName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text(s.description) }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -351,9 +354,9 @@ private fun ProductEditorDialog(
                     onSave(product)
                 },
                 enabled = name.isNotBlank() && brand.isNotBlank()
-            ) { Text("Save Product") }
+            ) { Text(s.saveProduct) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } }
     )
 }
 
@@ -365,6 +368,7 @@ fun InventoryScreen(
     activeUser: UserAccountEntity?,
     onAdjustStock: (ProductEntity, Int, StockAdjustmentType, String) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var adjustingProduct by remember { mutableStateOf<ProductEntity?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     val lowStockProducts = products.filter { it.stockQty <= it.minStockAlert }
@@ -372,9 +376,9 @@ fun InventoryScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Stock & Margins") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Low Stock (${lowStockProducts.size})") })
-            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("History") })
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(s.stockAndMargins) })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("${s.minAlert} (${lowStockProducts.size})") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(s.history) })
         }
 
         LazyColumn(
@@ -386,11 +390,11 @@ fun InventoryScreen(
                 ElevatedCard(shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            Text("Inventory Cost Valuation", style = MaterialTheme.typography.labelMedium)
+                            Text(s.inventoryCostValuation, style = MaterialTheme.typography.labelMedium)
                             Text(FormatUtils.formatCurrency(totalValuation, currencySymbol), style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily))
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("Total Units", style = MaterialTheme.typography.labelMedium)
+                            Text(s.totalUnits, style = MaterialTheme.typography.labelMedium)
                             Text("${products.sumOf { it.stockQty }}", style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily))
                         }
                     }
@@ -411,14 +415,14 @@ fun InventoryScreen(
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text("${p.brand} ${p.name}", fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "Qty: ${p.stockQty} (Min ${p.minStockAlert}) • Margin: $marginPct% (${FormatUtils.formatCurrency(unitProfit, currencySymbol)})",
+                                    "${s.qtyLabel}: ${p.stockQty} (${s.minAlert} ${p.minStockAlert}) • $marginPct% (${FormatUtils.formatCurrency(unitProfit, currencySymbol)})",
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                                     color = if (p.stockQty <= p.minStockAlert) LossRed else ProfitGreen
                                 )
                             }
                             if (activeUser?.role?.canManageStock != false) {
                                 FilledTonalButton(onClick = { adjustingProduct = p }) {
-                                    Text("Adjust")
+                                    Text(s.adjust)
                                 }
                             }
                         }
@@ -430,7 +434,7 @@ fun InventoryScreen(
                         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) {
                                 Text(adj.productName, fontWeight = FontWeight.Medium)
-                                Text("${adj.type.label} • ${adj.reason}", style = MaterialTheme.typography.bodySmall)
+                                Text("${s.stockAdjustmentLabel(adj.type)} • ${adj.reason}", style = MaterialTheme.typography.bodySmall)
                                 Text(FormatUtils.formatDateTime(adj.createdAt), style = MaterialTheme.typography.labelSmall)
                             }
                             Text(
@@ -451,30 +455,30 @@ fun InventoryScreen(
         var adjType by remember { mutableStateOf(StockAdjustmentType.MANUAL_ADJUSTMENT) }
         AlertDialog(
             onDismissRequest = { adjustingProduct = null },
-            title = { Text("Adjust Stock: ${prod.name}") },
+            title = { Text("${s.adjust}: ${prod.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Current Stock: ${prod.stockQty}")
+                    Text("${s.stockQty}: ${prod.stockQty}")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(
                             StockAdjustmentType.MANUAL_ADJUSTMENT,
                             StockAdjustmentType.DAMAGED,
                             StockAdjustmentType.RETURN_RESELLABLE
                         ).forEach { t ->
-                            FilterChip(selected = adjType == t, onClick = { adjType = t }, label = { Text(t.label.split(" ").first()) })
+                            FilterChip(selected = adjType == t, onClick = { adjType = t }, label = { Text(s.stockAdjustmentLabel(t)) })
                         }
                     }
                     OutlinedTextField(
                         value = deltaText,
                         onValueChange = { deltaText = it },
-                        label = { Text("Quantity Change (e.g. +5 or -2)") },
+                        label = { Text(s.quantityChangeHint) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = reason,
                         onValueChange = { reason = it },
-                        label = { Text("Reason / Reference") },
+                        label = { Text(s.reasonReference) },
                         singleLine = true
                     )
                 }
@@ -484,9 +488,9 @@ fun InventoryScreen(
                     val delta = deltaText.toIntOrNull() ?: 0
                     if (delta != 0) onAdjustStock(prod, delta, adjType, reason)
                     adjustingProduct = null
-                }) { Text("Apply") }
+                }) { Text(s.apply) }
             },
-            dismissButton = { TextButton(onClick = { adjustingProduct = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { adjustingProduct = null }) { Text(s.cancel) } }
         )
     }
 }

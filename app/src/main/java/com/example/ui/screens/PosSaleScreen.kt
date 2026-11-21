@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.*
 import com.example.data.repository.CartItem
 import com.example.ui.components.EmptyStateBanner
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ProfitGreen
 import com.example.util.FormatUtils
@@ -49,6 +50,7 @@ fun PosSaleScreen(
     onLaunchInstallmentSale: (ProductEntity) -> Unit,
     onLoadSampleCatalog: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
     var barcodeInput by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<ProductCategory?>(null) }
@@ -88,7 +90,7 @@ fun PosSaleScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search name, brand, model, IMEI...") },
+                placeholder = { Text(s.searchPosPlaceholder) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("pos_search_input")
@@ -97,7 +99,7 @@ fun PosSaleScreen(
                 OutlinedTextField(
                     value = barcodeInput,
                     onValueChange = { barcodeInput = it },
-                    placeholder = { Text("Barcode / IMEI / Serial") },
+                    placeholder = { Text(s.barcodeImeiPlaceholder) },
                     leadingIcon = { Icon(Icons.Filled.QrCodeScanner, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("pos_barcode_input")
@@ -117,7 +119,7 @@ fun PosSaleScreen(
                     },
                     modifier = Modifier.height(52.dp).testTag("pos_barcode_add_btn")
                 ) {
-                    Text("Scan")
+                    Text(s.scan)
                 }
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -125,14 +127,14 @@ fun PosSaleScreen(
                     FilterChip(
                         selected = selectedCategory == null,
                         onClick = { selectedCategory = null },
-                        label = { Text("All") }
+                        label = { Text(s.all) }
                     )
                 }
                 items(ProductCategory.entries) { cat ->
                     FilterChip(
                         selected = selectedCategory == cat,
                         onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
-                        label = { Text(cat.displayName) }
+                        label = { Text(s.categoryLabel(cat)) }
                     )
                 }
             }
@@ -148,16 +150,16 @@ fun PosSaleScreen(
                 item {
                     EmptyStateBanner(
                         icon = Icons.Filled.Devices,
-                        title = "No Electronics Products Found",
-                        description = "Load the starter electronics catalog or add products to start Cash & Installment sales.",
-                        actionLabel = "Load Starter Catalog",
+                        title = s.noProductsYetTitle,
+                        description = s.noPosProductsDesc,
+                        actionLabel = s.loadStarterCatalog,
                         onAction = onLoadSampleCatalog
                     )
                 }
             } else {
                 item {
                     Text(
-                        "Tap any product to choose Cash Sale or Installment Sale (${filteredProducts.size})",
+                        "${s.tapProductInstruction} (${filteredProducts.size})",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -177,8 +179,8 @@ fun PosSaleScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Active Cart (${cart.sumOf { it.quantity }} items)", style = MaterialTheme.typography.titleMedium)
-                                TextButton(onClick = onClearCart) { Text("Clear") }
+                                Text("${cart.sumOf { it.quantity }} • ${FormatUtils.formatCurrency(subtotal, currencySymbol)}", style = MaterialTheme.typography.titleMedium)
+                                TextButton(onClick = onClearCart) { Text(s.clearCart) }
                             }
                             cart.forEach { item ->
                                 Row(
@@ -190,9 +192,8 @@ fun PosSaleScreen(
                                         Text(item.product.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             text = buildString {
-                                                if (canSeeProfit) append("Cost: ${FormatUtils.formatCurrency(item.product.purchasePrice, currencySymbol)} | ")
-                                                append("Sale: ${FormatUtils.formatCurrency(item.customUnitPrice, currencySymbol)}")
-                                                if (canSeeProfit) append(" | Profit: ${FormatUtils.formatCurrency(item.lineProfit, currencySymbol)}")
+                                                append(FormatUtils.formatCurrency(item.customUnitPrice, currencySymbol))
+                                                if (canSeeProfit) append(" | ${s.profitWord}: ${FormatUtils.formatCurrency(item.lineProfit, currencySymbol)}")
                                             },
                                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                                             color = if (item.lineProfit >= 0) ProfitGreen else MaterialTheme.colorScheme.error
@@ -200,14 +201,14 @@ fun PosSaleScreen(
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(onClick = { editingPriceItem = item }) {
-                                            Icon(Icons.Filled.Edit, contentDescription = "Edit price", modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Filled.Edit, contentDescription = s.editUnitPrice, modifier = Modifier.size(18.dp))
                                         }
                                         IconButton(onClick = { onUpdateQty(item.product.id, item.quantity - 1) }) {
-                                            Icon(Icons.Filled.RemoveCircleOutline, contentDescription = "Decrease quantity")
+                                            Icon(Icons.Filled.RemoveCircleOutline, contentDescription = "-")
                                         }
                                         Text("${item.quantity}", style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily))
                                         IconButton(onClick = { onUpdateQty(item.product.id, item.quantity + 1) }) {
-                                            Icon(Icons.Filled.AddCircleOutline, contentDescription = "Increase quantity")
+                                            Icon(Icons.Filled.AddCircleOutline, contentDescription = "+")
                                         }
                                     }
                                 }
@@ -233,7 +234,7 @@ fun PosSaleScreen(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("${product.brand} ${product.name}", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "${product.category.displayName} • ${product.modelNumber}" +
+                                "${s.categoryLabel(product.category)} • ${product.modelNumber}" +
                                     if (product.variations.isNotBlank()) " • ${product.variations}" else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -242,15 +243,8 @@ fun PosSaleScreen(
                                 Text("IMEI/SN: ${product.serialOrImei}", style = MaterialTheme.typography.labelSmall)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (canSeeProfit) {
-                                    Text(
-                                        "Buy: ${FormatUtils.formatCurrency(product.purchasePrice, currencySymbol)}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                                 Text(
-                                    "Cash: ${FormatUtils.formatCurrency(product.retailPrice, currencySymbol)}",
+                                    "${s.cashWord}: ${FormatUtils.formatCurrency(product.retailPrice, currencySymbol)}",
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily, fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -273,7 +267,7 @@ fun PosSaleScreen(
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = if (product.stockQty <= 0) "Out" else "${product.stockQty} left",
+                                    text = if (product.stockQty <= 0) s.outOfStock else "${product.stockQty}",
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
@@ -283,7 +277,7 @@ fun PosSaleScreen(
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 modifier = Modifier.testTag("sell_product_btn_${product.id}")
                             ) {
-                                Text("Sell")
+                                Text(s.sell)
                             }
                         }
                     }
@@ -307,12 +301,12 @@ fun PosSaleScreen(
                 ) {
                     Column {
                         Text(
-                            "Total (${cart.sumOf { it.quantity }}): ${FormatUtils.formatCurrency(subtotal, currencySymbol)}",
+                            "${FormatUtils.formatCurrency(subtotal, currencySymbol)} (${cart.sumOf { it.quantity }})",
                             style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily)
                         )
                         if (canSeeProfit) {
                             Text(
-                                "Profit: ${FormatUtils.formatCurrency(estProfit, currencySymbol)}",
+                                "${s.profitWord}: ${FormatUtils.formatCurrency(estProfit, currencySymbol)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ProfitGreen
                             )
@@ -322,7 +316,7 @@ fun PosSaleScreen(
                         onClick = { showCheckoutChoice = true },
                         modifier = Modifier.height(48.dp).testTag("checkout_button")
                     ) {
-                        Text("Checkout")
+                        Text(s.checkout)
                     }
                 }
             }
@@ -337,9 +331,9 @@ fun PosSaleScreen(
             onDismissRequest = { pickedProductForSale = null },
             title = {
                 Column {
-                    Text("Sell ${product.brand} ${product.name}", style = MaterialTheme.typography.titleLarge)
+                    Text("${s.sell}: ${product.brand} ${product.name}", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Model: ${product.modelNumber} • Stock: ${product.stockQty}",
+                        "${product.modelNumber} • ${s.stockQty}: ${product.stockQty}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -349,19 +343,16 @@ fun PosSaleScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ElevatedCard(shape = MaterialTheme.shapes.small) {
                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (canSeeProfit) {
-                                Text("Purchase Cost: ${FormatUtils.formatCurrency(product.purchasePrice, currencySymbol)}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily))
-                            }
                             Text(
-                                "Cash Sale Price: ${FormatUtils.formatCurrency(product.retailPrice, currencySymbol)}" +
-                                    if (canSeeProfit) " (Profit: ${FormatUtils.formatCurrency(cashProfit, currencySymbol)})" else "",
+                                "${s.cashWord}: ${FormatUtils.formatCurrency(product.retailPrice, currencySymbol)}" +
+                                    if (canSeeProfit) " (${s.profitWord}: ${FormatUtils.formatCurrency(cashProfit, currencySymbol)})" else "",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily),
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                "Installment Price: ${FormatUtils.formatCurrency(product.installmentPrice, currencySymbol)}" +
-                                    if (canSeeProfit) " (Profit: ${FormatUtils.formatCurrency(instProfit, currencySymbol)})" else "",
+                                "${s.installmentWord}: ${FormatUtils.formatCurrency(product.installmentPrice, currencySymbol)}" +
+                                    if (canSeeProfit) " (${s.profitWord}: ${FormatUtils.formatCurrency(instProfit, currencySymbol)})" else "",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily),
                                 color = MaterialTheme.colorScheme.secondary,
                                 fontWeight = FontWeight.SemiBold
@@ -369,7 +360,7 @@ fun PosSaleScreen(
                         }
                     }
 
-                    Text("Choose how to sell this product:", style = MaterialTheme.typography.labelLarge)
+                    Text(s.chooseHowToSell, style = MaterialTheme.typography.labelLarge)
 
                     Button(
                         onClick = {
@@ -383,7 +374,7 @@ fun PosSaleScreen(
                     ) {
                         Icon(Icons.Filled.Payments, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("A. Cash Sale (Instant Receipt)")
+                        Text(s.cashSaleOption)
                     }
 
                     FilledTonalButton(
@@ -395,7 +386,7 @@ fun PosSaleScreen(
                     ) {
                         Icon(Icons.Filled.Badge, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("B. Installment Sale (KYC & Docs)")
+                        Text(s.installmentSaleOption)
                     }
 
                     OutlinedButton(
@@ -407,13 +398,13 @@ fun PosSaleScreen(
                     ) {
                         Icon(Icons.Filled.AddShoppingCart, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Add to Multi-Item Cart")
+                        Text(s.addToMultiItemCart)
                     }
                 }
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { pickedProductForSale = null }) { Text("Cancel") }
+                TextButton(onClick = { pickedProductForSale = null }) { Text(s.cancel) }
             }
         )
     }
@@ -422,10 +413,10 @@ fun PosSaleScreen(
     if (showCheckoutChoice) {
         AlertDialog(
             onDismissRequest = { showCheckoutChoice = false },
-            title = { Text("Select Sale Type") },
+            title = { Text(s.selectSaleType) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Grand Total: ${FormatUtils.formatCurrency(subtotal, currencySymbol)}", fontWeight = FontWeight.Bold)
+                    Text("${s.grandTotal}: ${FormatUtils.formatCurrency(subtotal, currencySymbol)}", fontWeight = FontWeight.Bold)
                     Button(
                         onClick = {
                             showCheckoutChoice = false
@@ -435,7 +426,7 @@ fun PosSaleScreen(
                     ) {
                         Icon(Icons.Filled.Payments, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("A. CASH SALE")
+                        Text(s.cashSaleUpper)
                     }
                     FilledTonalButton(
                         onClick = {
@@ -449,11 +440,11 @@ fun PosSaleScreen(
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("B. INSTALLMENT SALE (Docs)")
+                        Text(s.installmentSaleUpper)
                     }
                     if (cart.size > 1) {
                         Text(
-                            "Note: Installment financing contract applies to the primary selected item (${cart.first().product.name}).",
+                            "${s.multiItemInstNote} (${cart.first().product.name})",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -462,7 +453,7 @@ fun PosSaleScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showCheckoutChoice = false }) { Text("Cancel") }
+                TextButton(onClick = { showCheckoutChoice = false }) { Text(s.cancel) }
             }
         )
     }
@@ -506,7 +497,7 @@ fun PosSaleScreen(
 
         AlertDialog(
             onDismissRequest = { showCashCheckoutDialog = false },
-            title = { Text("Complete Cash Sale") },
+            title = { Text(s.completeCashSale) },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
@@ -516,14 +507,14 @@ fun PosSaleScreen(
                         var expanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
                             OutlinedTextField(
-                                value = selectedCustomer?.name ?: "New Customer (Fill below)",
+                                value = selectedCustomer?.name ?: s.newCustomerFillBelow,
                                 onValueChange = {},
                                 readOnly = true,
-                                label = { Text("Select Existing Customer (Optional)") },
+                                label = { Text(s.selectExistingCustomerOpt) },
                                 modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                             )
                             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                DropdownMenuItem(text = { Text("New Customer") }, onClick = {
+                                DropdownMenuItem(text = { Text(s.newCustomer) }, onClick = {
                                     selectedCustomer = null
                                     expanded = false
                                 })
@@ -542,7 +533,7 @@ fun PosSaleScreen(
                         }
                     }
                     Text(
-                        "Customer Data (Compulsory)",
+                        s.customerDataCompulsory,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -552,7 +543,7 @@ fun PosSaleScreen(
                             selectedCustomer = null
                             customerName = it
                         },
-                        label = { Text("Customer Name*") },
+                        label = { Text(s.customerNameReq) },
                         isError = customerName.isBlank(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("cash_cust_name")
@@ -563,7 +554,7 @@ fun PosSaleScreen(
                             selectedCustomer = null
                             customerPhone = it
                         },
-                        label = { Text("Customer Mobile*") },
+                        label = { Text(s.customerMobileReq) },
                         isError = customerPhone.isBlank(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         singleLine = true,
@@ -571,7 +562,7 @@ fun PosSaleScreen(
                     )
                     if (!isCashCustomerValid) {
                         Text(
-                            "Customer Name and Mobile are compulsory.",
+                            s.customerNameMobileCompulsoryErr,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -580,7 +571,7 @@ fun PosSaleScreen(
                     if (mobileItems.isNotEmpty()) {
                         HorizontalDivider()
                         Text(
-                            "Mobile IMEI Number (Required)",
+                            s.mobileImeiRequiredTitle,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -600,7 +591,7 @@ fun PosSaleScreen(
                     if (bikeItems.isNotEmpty()) {
                         HorizontalDivider()
                         Text(
-                            "Motorcycle / Bike Particulars & Documents",
+                            s.bikeDocsTitle,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -608,26 +599,26 @@ fun PosSaleScreen(
                             OutlinedTextField(
                                 value = bikeEngines[item.product.id].orEmpty(),
                                 onValueChange = { bikeEngines[item.product.id] = it },
-                                label = { Text("${item.product.name} Engine #") },
+                                label = { Text("${item.product.name} ${s.engineNumber}") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = bikeChassis[item.product.id].orEmpty(),
                                 onValueChange = { bikeChassis[item.product.id] = it },
-                                label = { Text("Chassis Number") },
+                                label = { Text(s.chassisNumber) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = bikeRegs[item.product.id].orEmpty(),
                                 onValueChange = { bikeRegs[item.product.id] = it },
-                                label = { Text("Reg / Plate # (Optional)") },
+                                label = { Text(s.regPlateOpt) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        Text("Bike Documents Handed Over / Verified:", style = MaterialTheme.typography.labelMedium)
+                        Text(s.bikeDocsVerifiedLabel, style = MaterialTheme.typography.labelMedium)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             listOf(
                                 "Original Invoice / File",
@@ -650,34 +641,34 @@ fun PosSaleScreen(
                             onClick = { bikeDocPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (bikeDocPhotoUri.isBlank()) "Attach Bike Doc Photo (Optional)" else "Bike Doc Photo ✓")
+                            Text(if (bikeDocPhotoUri.isBlank()) s.attachBikeDocOpt else s.bikeDocAttached)
                         }
                     }
 
                     HorizontalDivider()
                     Text(
-                        "Extra Customer & Custom Payment (Optional)",
+                        s.extraCustomerPaymentOpt,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = customerFatherName,
                         onValueChange = { customerFatherName = it },
-                        label = { Text("Father Name (Optional)") },
+                        label = { Text(s.fatherNameOpt) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = customerCnic,
                         onValueChange = { customerCnic = it },
-                        label = { Text("CNIC Number (Optional)") },
+                        label = { Text(s.cnicOpt) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = customerAddress,
                         onValueChange = { customerAddress = it },
-                        label = { Text("Address (Optional)") },
+                        label = { Text(s.addressOpt) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -685,7 +676,7 @@ fun PosSaleScreen(
                         OutlinedTextField(
                             value = discountStr,
                             onValueChange = { discountStr = it },
-                            label = { Text("Discount ($currencySymbol) (Optional)") },
+                            label = { Text("${s.discount} ($currencySymbol)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -694,7 +685,7 @@ fun PosSaleScreen(
                     OutlinedTextField(
                         value = paidStr,
                         onValueChange = { paidStr = it },
-                        label = { Text("Custom Paid Amount (Total: ${FormatUtils.formatCurrency(grandTotal, currencySymbol)})") },
+                        label = { Text("${s.amountPaid} (${FormatUtils.formatCurrency(grandTotal, currencySymbol)})") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -704,7 +695,7 @@ fun PosSaleScreen(
                             FilterChip(
                                 selected = paymentMethod == method,
                                 onClick = { paymentMethod = method },
-                                label = { Text(method.label.split(" ").first()) }
+                                label = { Text(s.shortPaymentMethod(method)) }
                             )
                         }
                     }
@@ -747,15 +738,15 @@ fun PosSaleScreen(
                 ) {
                     Text(
                         when {
-                            !isCashCustomerValid -> "Enter Customer Name & Mobile*"
-                            !isMobileImeiValid -> "Enter Mobile IMEI*"
-                            else -> "Confirm & Receipt"
+                            !isCashCustomerValid -> s.enterCustomerNameMobileBtn
+                            !isMobileImeiValid -> s.enterMobileImeiBtn
+                            else -> s.confirmAndReceipt
                         }
                     )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCashCheckoutDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showCashCheckoutDialog = false }) { Text(s.cancel) }
             }
         )
     }
@@ -764,12 +755,12 @@ fun PosSaleScreen(
         var priceText by remember(item) { mutableStateOf(item.customUnitPrice.toLong().toString()) }
         AlertDialog(
             onDismissRequest = { editingPriceItem = null },
-            title = { Text("Edit Unit Price (${item.product.name})") },
+            title = { Text("${s.editUnitPrice} (${item.product.name})") },
             text = {
                 OutlinedTextField(
                     value = priceText,
                     onValueChange = { priceText = it },
-                    label = { Text("Unit Sale Price ($currencySymbol)") },
+                    label = { Text("${s.unitSalePrice} ($currencySymbol)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
                 )
@@ -778,10 +769,10 @@ fun PosSaleScreen(
                 Button(onClick = {
                     priceText.toDoubleOrNull()?.let { onUpdateUnitPrice(item.product.id, it) }
                     editingPriceItem = null
-                }) { Text("Update") }
+                }) { Text(s.update) }
             },
             dismissButton = {
-                TextButton(onClick = { editingPriceItem = null }) { Text("Cancel") }
+                TextButton(onClick = { editingPriceItem = null }) { Text(s.cancel) }
             }
         )
     }

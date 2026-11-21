@@ -25,6 +25,7 @@ import com.example.ui.components.CashVsInstallmentRingChart
 import com.example.ui.components.EmptyStateBanner
 import com.example.ui.components.KpiStatCard
 import com.example.ui.components.SalesVsExpenseCanvasChart
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.*
 import com.example.util.FormatUtils
 
@@ -38,6 +39,7 @@ fun DashboardScreen(
     onNavigateRoute: (String) -> Unit,
     onLoadSampleCatalog: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val canSeeFinancials = activeUser?.role?.canViewFinancials != false
 
     LazyColumn(
@@ -66,14 +68,14 @@ fun DashboardScreen(
                     ) {
                         Column {
                             Text(
-                                "Available Cash Balance",
+                                s.availableCashBalance,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White.copy(alpha = 0.8f)
                             )
                             Text(
                                 text = if (canSeeFinancials) {
                                     FormatUtils.formatCurrency(metrics.availableCashBalance, currencySymbol)
-                                } else "Restricted",
+                                } else s.restricted,
                                 style = MaterialTheme.typography.displaySmall.copy(fontFamily = MonoFontFamily),
                                 color = Color.White
                             )
@@ -88,7 +90,7 @@ fun DashboardScreen(
                         ) {
                             Icon(Icons.Filled.PointOfSale, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("New Sale", fontWeight = FontWeight.Bold)
+                            Text(s.newSale, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -99,7 +101,7 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Today's Sales", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+                            Text(s.todaysSales, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
                             Text(
                                 FormatUtils.formatCurrency(metrics.todayTotalSales, currencySymbol),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
@@ -107,7 +109,7 @@ fun DashboardScreen(
                             )
                         }
                         Column {
-                            Text("Cash Sales", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+                            Text(s.cashSales, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
                             Text(
                                 FormatUtils.formatCurrency(metrics.todayCashSales, currencySymbol),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
@@ -115,7 +117,7 @@ fun DashboardScreen(
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("Installments", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+                            Text(s.installments, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
                             Text(
                                 FormatUtils.formatCurrency(metrics.todayInstallmentSales, currencySymbol),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
@@ -132,9 +134,9 @@ fun DashboardScreen(
             item {
                 EmptyStateBanner(
                     icon = Icons.Filled.Inventory2,
-                    title = "No Electronics Products Yet",
-                    description = "Add your inventory manually in Products or load a starter catalog of mobiles, bikes, TVs, ACs, and solar inverters.",
-                    actionLabel = "Load Starter Catalog",
+                    title = s.noProductsYetTitle,
+                    description = s.noProductsYetDesc,
+                    actionLabel = s.loadStarterCatalog,
                     onAction = onLoadSampleCatalog
                 )
             }
@@ -150,29 +152,29 @@ fun DashboardScreen(
                     FilterChip(
                         selected = period == item,
                         onClick = { onSelectPeriod(item) },
-                        label = { Text(item.label) },
+                        label = { Text(s.periodLabel(item)) },
                         modifier = Modifier.weight(1f).testTag("period_${item.name.lowercase()}")
                     )
                 }
             }
         }
 
-        // 14 KPI Cards in clean 2-column rows
+        // KPI Cards in clean 2-column rows
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 KpiStatCard(
-                    title = "Total Products",
+                    title = s.totalProducts,
                     value = "${metrics.totalProducts}",
-                    subtitle = "${metrics.lowStockCount} low-stock alerts",
+                    subtitle = "${metrics.lowStockCount} !",
                     icon = Icons.Filled.Devices,
                     accentColor = CobaltPrimary,
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigateRoute("products") }
                 )
                 KpiStatCard(
-                    title = "Stock Quantity",
+                    title = s.stockQuantity,
                     value = "${metrics.totalStockQty}",
-                    subtitle = "Units on hand",
+                    subtitle = s.unitsOnHand,
                     icon = Icons.Filled.Inventory,
                     accentColor = TealSecondary,
                     modifier = Modifier.weight(1f),
@@ -185,18 +187,18 @@ fun DashboardScreen(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     KpiStatCard(
-                        title = "${period.label} Profit",
+                        title = "${s.periodLabel(period)} ${s.profitWord}",
                         value = FormatUtils.formatCurrency(metrics.periodNetProfit, currencySymbol),
-                        subtitle = "Gross: ${FormatUtils.formatCurrency(metrics.periodGrossProfit, currencySymbol)}",
+                        subtitle = FormatUtils.formatCurrency(metrics.periodGrossProfit, currencySymbol),
                         icon = Icons.AutoMirrored.Filled.TrendingUp,
                         accentColor = ProfitGreen,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigateRoute("reports") }
                     )
                     KpiStatCard(
-                        title = "${period.label} Loss",
+                        title = "${s.periodLabel(period)} ${s.lossWord}",
                         value = FormatUtils.formatCurrency(metrics.periodNetLoss, currencySymbol),
-                        subtitle = "Net deficit if any",
+                        subtitle = s.netDeficitIfAny,
                         icon = Icons.AutoMirrored.Filled.TrendingDown,
                         accentColor = LossRed,
                         modifier = Modifier.weight(1f),
@@ -207,7 +209,7 @@ fun DashboardScreen(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     KpiStatCard(
-                        title = "${period.label} Purchases",
+                        title = "${s.periodLabel(period)} ${s.purchasesWord}",
                         value = FormatUtils.formatCurrency(metrics.periodPurchases, currencySymbol),
                         icon = Icons.Filled.LocalShipping,
                         accentColor = CobaltBright,
@@ -215,7 +217,7 @@ fun DashboardScreen(
                         onClick = { onNavigateRoute("purchases") }
                     )
                     KpiStatCard(
-                        title = "${period.label} Expenses",
+                        title = "${s.periodLabel(period)} ${s.expensesWord}",
                         value = FormatUtils.formatCurrency(metrics.periodExpenses, currencySymbol),
                         icon = Icons.Filled.ReceiptLong,
                         accentColor = AmberTertiary,
@@ -229,18 +231,18 @@ fun DashboardScreen(
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 KpiStatCard(
-                    title = "Customer Receivables",
+                    title = s.customerReceivables,
                     value = FormatUtils.formatCurrency(metrics.totalCustomerReceivables, currencySymbol),
-                    subtitle = "Installment & credit due",
+                    subtitle = s.receivablesSubtitle,
                     icon = Icons.Filled.People,
                     accentColor = CobaltPrimary,
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigateRoute("customers") }
                 )
                 KpiStatCard(
-                    title = "Supplier Payables",
+                    title = s.supplierPayables,
                     value = FormatUtils.formatCurrency(metrics.totalSupplierPayables, currencySymbol),
-                    subtitle = "Outstanding vendor bills",
+                    subtitle = s.payablesSubtitle,
                     icon = Icons.Filled.Store,
                     accentColor = AmberTertiary,
                     modifier = Modifier.weight(1f),
@@ -252,7 +254,7 @@ fun DashboardScreen(
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 KpiStatCard(
-                    title = "Pending Installments",
+                    title = s.pendingInstallments,
                     value = "${metrics.pendingInstallmentsCount}",
                     subtitle = FormatUtils.formatCurrency(metrics.pendingInstallmentsAmount, currencySymbol),
                     icon = Icons.Filled.Schedule,
@@ -261,7 +263,7 @@ fun DashboardScreen(
                     onClick = { onNavigateRoute("installments") }
                 )
                 KpiStatCard(
-                    title = "Overdue Installments",
+                    title = s.overdueInstallments,
                     value = "${metrics.overdueInstallmentsCount}",
                     subtitle = FormatUtils.formatCurrency(metrics.overdueInstallmentsAmount, currencySymbol),
                     icon = Icons.Filled.WarningAmber,
@@ -292,26 +294,26 @@ fun DashboardScreen(
 
         // Quick Module Shortcuts
         item {
-            Text("Quick Business Actions", style = MaterialTheme.typography.titleMedium)
+            Text(s.quickBusinessActions, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { onNavigateRoute("installments") },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Collect EMI")
+                    Text(s.collectEmi)
                 }
                 OutlinedButton(
                     onClick = { onNavigateRoute("expenses") },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Add Expense")
+                    Text(s.addExpense)
                 }
                 OutlinedButton(
                     onClick = { onNavigateRoute("reports") },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("P&L Report")
+                    Text(s.pnlReport)
                 }
             }
         }

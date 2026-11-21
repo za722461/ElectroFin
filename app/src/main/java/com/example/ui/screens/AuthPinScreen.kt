@@ -31,7 +31,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.UserAccountEntity
-import com.example.data.local.UserRole
+import com.example.data.preferences.AppLanguage
+import com.example.ui.i18n.LanguageTogglePill
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.CobaltPrimary
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.TealSecondary
@@ -41,8 +43,11 @@ fun AuthPinScreen(
     users: List<UserAccountEntity>,
     businessName: String,
     isOnline: Boolean,
+    currentLanguage: AppLanguage = AppLanguage.ENGLISH,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     onLogin: (UserAccountEntity, String, (Boolean) -> Unit) -> Unit
 ) {
+    val s = LocalAppStrings.current
     val ownerUser = remember(users) { users.firstOrNull { it.isActive } }
     var pin by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -70,7 +75,10 @@ fun AuthPinScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Spacer(Modifier.height(12.dp))
+            LanguageTogglePill(
+                currentLanguage = currentLanguage,
+                onSelectLanguage = onSelectLanguage
+            )
             Image(
                 painter = painterResource(id = R.drawable.img_store_logo),
                 contentDescription = "ElectroPOS store emblem",
@@ -87,7 +95,7 @@ fun AuthPinScreen(
             ) {
                 Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(15.dp), tint = TealSecondary)
                 Text(
-                    text = if (isOnline) "Offline SQLite + Sync Ready" else "Offline SQLite Mode Active",
+                    text = if (isOnline) s.offlineSqliteSyncReady else s.offlineSqliteActive,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -125,19 +133,19 @@ fun AuthPinScreen(
                         ) {
                             Icon(
                                 Icons.Filled.AdminPanelSettings,
-                                contentDescription = "Shop Owner",
+                                contentDescription = s.shopOwner,
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
                         Column {
                             Text(
-                                text = ownerUser?.fullName ?: "Shop Owner",
+                                text = s.shopOwner,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Single-Owner Shop POS Terminal",
+                                text = s.singleOwnerTerminal,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -152,7 +160,7 @@ fun AuthPinScreen(
                                 errorMsg = null
                             }
                         },
-                        label = { Text("Enter Shop Owner PIN") },
+                        label = { Text(s.enterOwnerPin) },
                         leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -172,11 +180,11 @@ fun AuthPinScreen(
                         onClick = {
                             val target = ownerUser
                             if (target == null) {
-                                errorMsg = "Shop Owner profile initializing..."
+                                errorMsg = s.ownerProfileInitializing
                                 return@Button
                             }
                             onLogin(target, pin) { ok ->
-                                if (!ok) errorMsg = "Incorrect Shop Owner PIN."
+                                if (!ok) errorMsg = s.incorrectOwnerPin
                             }
                         },
                         modifier = Modifier
@@ -185,7 +193,7 @@ fun AuthPinScreen(
                             .testTag("login_button"),
                         enabled = ownerUser != null && pin.isNotBlank()
                     ) {
-                        Text("Unlock Shop POS", fontWeight = FontWeight.SemiBold)
+                        Text(s.unlockShopPos, fontWeight = FontWeight.SemiBold)
                     }
 
                     Row(
@@ -194,7 +202,7 @@ fun AuthPinScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Default Shop Owner PIN: 1234",
+                            text = s.defaultPinHint,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -205,7 +213,7 @@ fun AuthPinScreen(
                             },
                             modifier = Modifier.testTag("autofill_pin_button")
                         ) {
-                            Text("Fill PIN")
+                            Text(s.fillPin)
                         }
                     }
                 }

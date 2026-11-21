@@ -21,6 +21,8 @@ import com.example.export.PdfAndCsvExporter
 import com.example.ui.PosMainState
 import com.example.ui.components.EmptyStateBanner
 import com.example.ui.components.SyncBadge
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LossRed
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ProfitGreen
@@ -32,6 +34,7 @@ fun ExpensesScreen(
     currencySymbol: String,
     onAddExpense: (ExpenseCategory, Double, String, PaymentMethod) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var showAdd by remember { mutableStateOf(false) }
     val totalExpenses = expenses.sumOf { it.amount }
 
@@ -40,7 +43,7 @@ fun ExpensesScreen(
             ExtendedFloatingActionButton(
                 onClick = { showAdd = true },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add Expense") }
+                text = { Text(s.addExpense) }
             )
         }
     ) { innerPadding ->
@@ -53,10 +56,10 @@ fun ExpensesScreen(
                 ElevatedCard(shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            Text("Total Recorded Expenses", style = MaterialTheme.typography.labelMedium)
+                            Text(s.totalRecordedExpenses, style = MaterialTheme.typography.labelMedium)
                             Text(FormatUtils.formatCurrency(totalExpenses, currencySymbol), style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily), color = LossRed)
                         }
-                        Text("${expenses.size} entries", style = MaterialTheme.typography.labelLarge)
+                        Text("${expenses.size}", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -64,8 +67,8 @@ fun ExpensesScreen(
                 item {
                     EmptyStateBanner(
                         icon = Icons.Filled.ReceiptLong,
-                        title = "No Business Expenses Yet",
-                        description = "Record shop rent, electricity, salaries, transport, or repairs. Automatically reflected in P&L and Cashbook."
+                        title = s.noExpensesTitle,
+                        description = s.noExpensesDesc
                     )
                 }
             }
@@ -74,11 +77,11 @@ fun ExpensesScreen(
                     Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(exp.category.label, fontWeight = FontWeight.SemiBold)
+                                Text(s.expenseCategoryLabel(exp.category), fontWeight = FontWeight.SemiBold)
                                 SyncBadge(exp.syncStatus)
                             }
                             Text(exp.description, style = MaterialTheme.typography.bodySmall)
-                            Text("${exp.paymentMethod.label} • ${FormatUtils.formatDateTime(exp.expenseDate)}", style = MaterialTheme.typography.labelSmall)
+                            Text("${s.paymentMethodLabel(exp.paymentMethod)} • ${FormatUtils.formatDateTime(exp.expenseDate)}", style = MaterialTheme.typography.labelSmall)
                         }
                         Text(
                             FormatUtils.formatCurrency(exp.amount, currencySymbol),
@@ -98,19 +101,19 @@ fun ExpensesScreen(
         var method by remember { mutableStateOf(PaymentMethod.CASH) }
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("Record Business Expense") },
+            title = { Text(s.recordBusinessExpense) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(ExpenseCategory.entries) { c ->
-                            FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c.label) })
+                            FilterChip(selected = category == c, onClick = { category = c }, label = { Text(s.expenseCategoryLabel(c)) })
                         }
                     }
                     OutlinedTextField(value = amountStr, onValueChange = { amountStr = it }, label = { Text("Amount ($currencySymbol)*") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Description") })
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text(s.description) })
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(PaymentMethod.CASH, PaymentMethod.BANK_TRANSFER).forEach { m ->
-                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m.label) })
+                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(s.shortPaymentMethod(m)) })
                         }
                     }
                 }
@@ -120,9 +123,9 @@ fun ExpensesScreen(
                     val amt = amountStr.toDoubleOrNull() ?: 0.0
                     if (amt > 0) onAddExpense(category, amt, desc, method)
                     showAdd = false
-                }) { Text("Save Expense") }
+                }) { Text(s.saveExpense) }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text(s.cancel) } }
         )
     }
 }
@@ -133,6 +136,7 @@ fun CashbookScreen(
     currencySymbol: String,
     onManualEntry: (CashbookType, CashbookCategory, Double, PaymentMethod, String) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var showAdd by remember { mutableStateOf(false) }
     val cashIn = entries.filter { it.type == CashbookType.CASH_IN }.sumOf { it.amount }
     val cashOut = entries.filter { it.type == CashbookType.CASH_OUT }.sumOf { it.amount }
@@ -144,7 +148,7 @@ fun CashbookScreen(
             ExtendedFloatingActionButton(
                 onClick = { showAdd = true },
                 icon = { Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null) },
-                text = { Text("Cash / Bank Entry") }
+                text = { Text(s.cashBankEntry) }
             )
         }
     ) { innerPadding ->
@@ -156,7 +160,7 @@ fun CashbookScreen(
             item {
                 ElevatedCard(shape = MaterialTheme.shapes.large) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Double-Entry Cashbook Summary", style = MaterialTheme.typography.titleMedium)
+                        Text(s.cashbookSummary, style = MaterialTheme.typography.titleMedium)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Opening: ${FormatUtils.formatCurrency(opening, currencySymbol)}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily))
                             Text("Closing: ${FormatUtils.formatCurrency(closing, currencySymbol)}", style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily), color = MaterialTheme.colorScheme.primary)
@@ -173,8 +177,8 @@ fun CashbookScreen(
                 item {
                     EmptyStateBanner(
                         icon = Icons.Filled.MenuBook,
-                        title = "Cashbook Ledger Empty",
-                        description = "Cash sales, installment down payments, recoveries, expenses, and supplier payments post automatically."
+                        title = s.cashbookEmptyTitle,
+                        description = s.cashbookEmptyDesc
                     )
                 }
             }
@@ -184,7 +188,7 @@ fun CashbookScreen(
                 ElevatedCard(shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("${e.category.label} (${e.paymentMethod.label})", fontWeight = FontWeight.SemiBold)
+                            Text("${s.cashbookCategoryLabel(e.category)} (${s.paymentMethodLabel(e.paymentMethod)})", fontWeight = FontWeight.SemiBold)
                             Text(e.description, style = MaterialTheme.typography.bodySmall)
                             Text("Dr: ${e.debitAccount} | Cr: ${e.creditAccount}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("${FormatUtils.formatDateTime(e.entryDate)} • Ref: ${e.referenceId.ifBlank { "-" }}", style = MaterialTheme.typography.labelSmall)
@@ -209,26 +213,26 @@ fun CashbookScreen(
 
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("Manual Cashbook / Bank Entry") },
+            title = { Text(s.manualCashbookEntry) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CashbookType.entries.forEach { t ->
-                            FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.label) })
+                            FilterChip(selected = type == t, onClick = { type = t }, label = { Text(s.cashbookTypeLabel(t)) })
                         }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(listOf(CashbookCategory.OPENING_BALANCE, CashbookCategory.BANK_DEPOSIT, CashbookCategory.BANK_WITHDRAWAL, CashbookCategory.CASH_ADJUSTMENT)) { c ->
-                            FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c.label) })
+                            FilterChip(selected = category == c, onClick = { category = c }, label = { Text(s.cashbookCategoryLabel(c)) })
                         }
                     }
                     OutlinedTextField(value = amountStr, onValueChange = { amountStr = it }, label = { Text("Amount ($currencySymbol)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(PaymentMethod.CASH, PaymentMethod.BANK_TRANSFER).forEach { m ->
-                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m.label) })
+                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(s.shortPaymentMethod(m)) })
                         }
                     }
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Narration / Reference") })
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text(s.narrationReference) })
                 }
             },
             confirmButton = {
@@ -236,9 +240,9 @@ fun CashbookScreen(
                     val amt = amountStr.toDoubleOrNull() ?: 0.0
                     if (amt > 0) onManualEntry(type, category, amt, method, desc)
                     showAdd = false
-                }) { Text("Post Entry") }
+                }) { Text(s.postEntry) }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text(s.cancel) } }
         )
     }
 }
@@ -273,6 +277,7 @@ fun ReportsScreen(
     settings: BusinessSettings,
     onNotify: (String) -> Unit
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     var selectedReport by remember { mutableStateOf(ReportType.PROFIT_LOSS) }
     var selectedRange by remember { mutableStateOf(DateRangeFilter.MONTH) }
@@ -283,8 +288,8 @@ fun ReportsScreen(
         else FormatUtils.daysAgoMillis(selectedRange.days)
     }
 
-    val reportData = remember(state, selectedReport, minDate, cur) {
-        buildReportTable(state, selectedReport, minDate, cur)
+    val reportData = remember(state, selectedReport, minDate, cur, s.language) {
+        buildReportTable(state, selectedReport, minDate, cur, s)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -294,7 +299,7 @@ fun ReportsScreen(
                     FilterChip(
                         selected = selectedReport == r,
                         onClick = { selectedReport = r },
-                        label = { Text(r.title) }
+                        label = { Text(s.reportTitle(r)) }
                     )
                 }
             }
@@ -303,7 +308,7 @@ fun ReportsScreen(
                     FilterChip(
                         selected = selectedRange == d,
                         onClick = { selectedRange = d },
-                        label = { Text(d.label) }
+                        label = { Text(s.dateRangeLabel(d)) }
                     )
                 }
             }
@@ -318,7 +323,7 @@ fun ReportsScreen(
                 ) {
                     Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("PDF")
+                    Text(s.pdf)
                 }
                 FilledTonalButton(
                     onClick = {
@@ -330,7 +335,7 @@ fun ReportsScreen(
                 ) {
                     Icon(Icons.Filled.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Excel CSV")
+                    Text(s.excelCsv)
                 }
                 OutlinedButton(
                     onClick = {
@@ -338,7 +343,7 @@ fun ReportsScreen(
                         PdfAndCsvExporter.printPdf(context, file, selectedReport.title)
                     }
                 ) {
-                    Icon(Icons.Filled.Print, contentDescription = "Print report", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Print, contentDescription = s.printReportDesc, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -351,7 +356,7 @@ fun ReportsScreen(
             item {
                 ElevatedCard(shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(selectedReport.title, style = MaterialTheme.typography.titleMedium)
+                        Text(s.reportTitle(selectedReport), style = MaterialTheme.typography.titleMedium)
                         Text(reportData.summaryLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -379,7 +384,7 @@ private data class ReportTable(
     val rows: List<List<String>>
 )
 
-private fun buildReportTable(state: PosMainState, type: ReportType, minDate: Long, cur: String): ReportTable {
+private fun buildReportTable(state: PosMainState, type: ReportType, minDate: Long, cur: String, str: AppStrings): ReportTable {
     val sales = state.sales.filter { it.saleDate >= minDate }
     val purchases = state.purchases.filter { it.purchaseDate >= minDate }
     val expenses = state.expenses.filter { it.expenseDate >= minDate }
@@ -392,10 +397,10 @@ private fun buildReportTable(state: PosMainState, type: ReportType, minDate: Lon
             val cash = sales.filter { it.saleType == SaleType.CASH }.sumOf { it.grandTotal }
             val inst = sales.filter { it.saleType == SaleType.INSTALLMENT }.sumOf { it.grandTotal }
             ReportTable(
-                summaryLine = "Total: ${FormatUtils.formatCurrency(total, cur)} (Cash ${FormatUtils.formatCurrency(cash, cur)} | Inst ${FormatUtils.formatCurrency(inst, cur)})",
+                summaryLine = "Total: ${FormatUtils.formatCurrency(total, cur)} (${str.cashWord} ${FormatUtils.formatCurrency(cash, cur)} | ${str.installmentWord} ${FormatUtils.formatCurrency(inst, cur)})",
                 headers = listOf("Invoice", "Type", "Customer", "Total", "Paid"),
                 rows = sales.map {
-                    listOf(it.invoiceNumber, it.saleType.label, it.customerName, FormatUtils.formatCurrency(it.grandTotal, cur), FormatUtils.formatCurrency(it.paidAmount, cur))
+                    listOf(it.invoiceNumber, str.saleTypeLabel(it.saleType), it.customerName, FormatUtils.formatCurrency(it.grandTotal, cur), FormatUtils.formatCurrency(it.paidAmount, cur))
                 }
             )
         }
@@ -476,10 +481,10 @@ private fun buildReportTable(state: PosMainState, type: ReportType, minDate: Lon
             )
         }
         ReportType.EXPENSE_REPORT -> ReportTable(
-            summaryLine = "Total Expenses: ${FormatUtils.formatCurrency(expenses.sumOf { it.amount }, cur)}",
+            summaryLine = "${str.expensesWord}: ${FormatUtils.formatCurrency(expenses.sumOf { it.amount }, cur)}",
             headers = listOf("Category", "Description", "Method", "Amount", "Date"),
             rows = expenses.map { e ->
-                listOf(e.category.label, e.description, e.paymentMethod.label, FormatUtils.formatCurrency(e.amount, cur), FormatUtils.formatDate(e.expenseDate))
+                listOf(str.expenseCategoryLabel(e.category), e.description, str.paymentMethodLabel(e.paymentMethod), FormatUtils.formatCurrency(e.amount, cur), FormatUtils.formatDate(e.expenseDate))
             }
         )
         ReportType.CASHBOOK_REPORT -> {
@@ -488,7 +493,7 @@ private fun buildReportTable(state: PosMainState, type: ReportType, minDate: Lon
                 summaryLine = "In: ${FormatUtils.formatCurrency(entries.filter { it.type == CashbookType.CASH_IN }.sumOf { it.amount }, cur)} | Out: ${FormatUtils.formatCurrency(entries.filter { it.type == CashbookType.CASH_OUT }.sumOf { it.amount }, cur)}",
                 headers = listOf("Type", "Category", "Debit / Credit", "Amount", "Date"),
                 rows = entries.map { e ->
-                    listOf(e.type.label, e.category.label, "${e.debitAccount} / ${e.creditAccount}", FormatUtils.formatCurrency(e.amount, cur), FormatUtils.formatDate(e.entryDate))
+                    listOf(str.cashbookTypeLabel(e.type), str.cashbookCategoryLabel(e.category), "${e.debitAccount} / ${e.creditAccount}", FormatUtils.formatCurrency(e.amount, cur), FormatUtils.formatDate(e.entryDate))
                 }
             )
         }

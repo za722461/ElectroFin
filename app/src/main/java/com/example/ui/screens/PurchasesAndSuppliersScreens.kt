@@ -21,6 +21,7 @@ import com.example.data.local.*
 import com.example.data.repository.PurchaseCartItem
 import com.example.ui.components.EmptyStateBanner
 import com.example.ui.components.SyncBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LossRed
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ProfitGreen
@@ -34,6 +35,7 @@ fun PurchasesScreen(
     currencySymbol: String,
     onRecordPurchase: (SupplierEntity, String, List<PurchaseCartItem>, Double, PaymentMethod, String, () -> Unit) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var showNewPurchase by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -41,7 +43,7 @@ fun PurchasesScreen(
             ExtendedFloatingActionButton(
                 onClick = { showNewPurchase = true },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("New Purchase") }
+                text = { Text(s.newPurchase) }
             )
         }
     ) { innerPadding ->
@@ -54,8 +56,8 @@ fun PurchasesScreen(
                 item {
                     EmptyStateBanner(
                         icon = Icons.Filled.LocalShipping,
-                        title = "No Stock Purchases Yet",
-                        description = "Record supplier invoices to automatically increase inventory stock and post supplier payables."
+                        title = s.noPurchasesTitle,
+                        description = s.noPurchasesDesc
                     )
                 }
             }
@@ -67,9 +69,9 @@ fun PurchasesScreen(
                             Text(pur.invoiceNumber, style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily))
                             SyncBadge(pur.syncStatus)
                         }
-                        Text("Supplier: ${pur.supplierName}", fontWeight = FontWeight.Medium)
+                        Text("${s.supplierLabel}: ${pur.supplierName}", fontWeight = FontWeight.Medium)
                         Text(
-                            "Total: ${FormatUtils.formatCurrency(pur.totalAmount, currencySymbol)} | Paid: ${FormatUtils.formatCurrency(pur.paidAmount, currencySymbol)} | Due: ${FormatUtils.formatCurrency(due, currencySymbol)}",
+                            "${s.grandTotal}: ${FormatUtils.formatCurrency(pur.totalAmount, currencySymbol)} | ${s.amountPaid}: ${FormatUtils.formatCurrency(pur.paidAmount, currencySymbol)} | ${s.remainingBalance}: ${FormatUtils.formatCurrency(due, currencySymbol)}",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                             color = if (due > 0) LossRed else ProfitGreen
                         )
@@ -102,6 +104,7 @@ private fun NewPurchaseDialog(
     onDismiss: () -> Unit,
     onSave: (SupplierEntity, String, List<PurchaseCartItem>, Double, PaymentMethod, String) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var selectedSupplier by remember { mutableStateOf(suppliers.firstOrNull()) }
     var selectedProduct by remember { mutableStateOf(products.firstOrNull()) }
     var invoiceNo by remember { mutableStateOf(FormatUtils.generateInvoiceNumber("PUR")) }
@@ -118,36 +121,36 @@ private fun NewPurchaseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Record Stock Purchase") },
+        title = { Text(s.recordStockPurchase) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (suppliers.isEmpty() || products.isEmpty()) {
-                    Text("Please add at least one Supplier and one Product first.", color = LossRed)
+                    Text(s.addSupplierProductFirst, color = LossRed)
                 } else {
                     ExposedDropdownMenuBox(expanded = supExpanded, onExpandedChange = { supExpanded = !supExpanded }) {
                         OutlinedTextField(
-                            value = selectedSupplier?.name ?: "Select Supplier",
+                            value = selectedSupplier?.name ?: s.selectSupplier,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Supplier") },
+                            label = { Text(s.supplierLabel) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                         )
                         ExposedDropdownMenu(expanded = supExpanded, onDismissRequest = { supExpanded = false }) {
-                            suppliers.forEach { s ->
-                                DropdownMenuItem(text = { Text(s.name) }, onClick = { selectedSupplier = s; supExpanded = false })
+                            suppliers.forEach { sup ->
+                                DropdownMenuItem(text = { Text(sup.name) }, onClick = { selectedSupplier = sup; supExpanded = false })
                             }
                         }
                     }
-                    OutlinedTextField(value = invoiceNo, onValueChange = { invoiceNo = it }, label = { Text("Supplier Invoice #") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = invoiceNo, onValueChange = { invoiceNo = it }, label = { Text(s.supplierInvoiceNo) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     ExposedDropdownMenuBox(expanded = prodExpanded, onExpandedChange = { prodExpanded = !prodExpanded }) {
                         OutlinedTextField(
-                            value = selectedProduct?.name ?: "Select Product",
+                            value = selectedProduct?.name ?: s.selectProduct,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Product") },
+                            label = { Text(s.productLabel) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                         )
                         ExposedDropdownMenu(expanded = prodExpanded, onDismissRequest = { prodExpanded = false }) {
@@ -161,33 +164,33 @@ private fun NewPurchaseDialog(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(value = qtyStr, onValueChange = { qtyStr = it }, label = { Text("Qty") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = costStr, onValueChange = { costStr = it }, label = { Text("Unit Cost") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = qtyStr, onValueChange = { qtyStr = it }, label = { Text(s.qtyLabel) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = costStr, onValueChange = { costStr = it }, label = { Text(s.unitCost) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                         FilledTonalButton(onClick = {
                             val prod = selectedProduct ?: return@FilledTonalButton
                             val q = qtyStr.toIntOrNull() ?: 1
                             val c = costStr.toDoubleOrNull() ?: prod.purchasePrice
                             if (q > 0) items.add(PurchaseCartItem(prod, q, c))
-                        }) { Text("Add") }
+                        }) { Text(s.add) }
                     }
                     items.forEach { item ->
                         Text("• ${item.product.name} x${item.quantity} = ${FormatUtils.formatCurrency(item.lineTotal, currencySymbol)}", style = MaterialTheme.typography.bodySmall)
                     }
-                    Text("Total Purchase: ${FormatUtils.formatCurrency(total, currencySymbol)}", fontWeight = FontWeight.Bold)
+                    Text("${s.grandTotal}: ${FormatUtils.formatCurrency(total, currencySymbol)}", fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = paidStr,
                         onValueChange = { paidStr = it },
-                        label = { Text("Amount Paid Now ($currencySymbol)") },
+                        label = { Text("${s.amountPaid} ($currencySymbol)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(PaymentMethod.CASH, PaymentMethod.BANK_TRANSFER).forEach { m ->
-                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m.label) })
+                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(s.shortPaymentMethod(m)) })
                         }
                     }
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(s.notesReceiptMemo) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             }
         },
@@ -199,9 +202,9 @@ private fun NewPurchaseDialog(
                     onSave(sup, invoiceNo, items.toList(), paid, method, notes)
                 },
                 enabled = selectedSupplier != null && items.isNotEmpty()
-            ) { Text("Save Purchase") }
+            ) { Text(s.savePurchase) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } }
     )
 }
 
@@ -213,6 +216,7 @@ fun SuppliersScreen(
     onSaveSupplier: (SupplierEntity, () -> Unit) -> Unit,
     onRecordPayment: (SupplierEntity, Double, PaymentMethod, String) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var showAddSupplier by remember { mutableStateOf(false) }
     var payingSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
 
@@ -221,7 +225,7 @@ fun SuppliersScreen(
             ExtendedFloatingActionButton(
                 onClick = { showAddSupplier = true },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add Supplier") }
+                text = { Text(s.addSupplier) }
             )
         }
     ) { innerPadding ->
@@ -234,8 +238,8 @@ fun SuppliersScreen(
                 item {
                     EmptyStateBanner(
                         icon = Icons.Filled.Store,
-                        title = "No Suppliers Added",
-                        description = "Add electronics wholesalers and distributors to track purchases, ledger balances, and vendor payments."
+                        title = s.noSuppliersTitle,
+                        description = s.noSuppliersDesc
                     )
                 }
             }
@@ -246,20 +250,20 @@ fun SuppliersScreen(
                             Text(sup.name, style = MaterialTheme.typography.titleMedium)
                             SyncBadge(sup.syncStatus)
                         }
-                        Text("Contact: ${sup.contactPerson} • ${sup.phone}", style = MaterialTheme.typography.bodySmall)
+                        Text("${sup.contactPerson} • ${sup.phone}", style = MaterialTheme.typography.bodySmall)
                         Text(sup.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column {
-                                Text("Purchased: ${FormatUtils.formatCurrency(sup.totalPurchased, currencySymbol)}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily))
+                                Text("${s.purchasesWord}: ${FormatUtils.formatCurrency(sup.totalPurchased, currencySymbol)}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily))
                                 Text(
-                                    "Payable: ${FormatUtils.formatCurrency(sup.outstandingBalance, currencySymbol)}",
+                                    "${s.remainingBalance}: ${FormatUtils.formatCurrency(sup.outstandingBalance, currencySymbol)}",
                                     style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
                                     color = if (sup.outstandingBalance > 0) LossRed else ProfitGreen
                                 )
                             }
                             if (sup.outstandingBalance > 0) {
-                                FilledTonalButton(onClick = { payingSupplier = sup }) { Text("Pay Vendor") }
+                                FilledTonalButton(onClick = { payingSupplier = sup }) { Text(s.payVendor) }
                             }
                         }
                     }
@@ -267,13 +271,13 @@ fun SuppliersScreen(
             }
 
             if (supplierPayments.isNotEmpty()) {
-                item { Text("Recent Supplier Payments", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
+                item { Text(s.recentSupplierPayments, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
                 items(supplierPayments.take(15), key = { it.id }) { pay ->
                     ElevatedCard(shape = MaterialTheme.shapes.small) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
                                 Text(pay.supplierName, fontWeight = FontWeight.Medium)
-                                Text("${pay.paymentMethod.label} • ${FormatUtils.formatDate(pay.paymentDate)}", style = MaterialTheme.typography.bodySmall)
+                                Text("${s.paymentMethodLabel(pay.paymentMethod)} • ${FormatUtils.formatDate(pay.paymentDate)}", style = MaterialTheme.typography.bodySmall)
                             }
                             Text(FormatUtils.formatCurrency(pay.amount, currencySymbol), style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily))
                         }
@@ -291,14 +295,14 @@ fun SuppliersScreen(
         var address by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddSupplier = false },
-            title = { Text("Add Electronics Supplier") },
+            title = { Text(s.addElectronicsSupplier) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Company / Supplier Name*") }, singleLine = true)
-                    OutlinedTextField(value = contact, onValueChange = { contact = it }, label = { Text("Contact Person") }, singleLine = true)
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number*") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true)
-                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Address") })
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.companySupplierNameReq) }, singleLine = true)
+                    OutlinedTextField(value = contact, onValueChange = { contact = it }, label = { Text(s.contactPerson) }, singleLine = true)
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(s.phoneNumberReq) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
+                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(s.emailLabel) }, singleLine = true)
+                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(s.addressLabel) })
                 }
             },
             confirmButton = {
@@ -309,9 +313,9 @@ fun SuppliersScreen(
                         }
                     },
                     enabled = name.isNotBlank() && phone.isNotBlank()
-                ) { Text("Save") }
+                ) { Text(s.save) }
             },
-            dismissButton = { TextButton(onClick = { showAddSupplier = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAddSupplier = false }) { Text(s.cancel) } }
         )
     }
 
@@ -321,17 +325,17 @@ fun SuppliersScreen(
         var method by remember { mutableStateOf(PaymentMethod.CASH) }
         AlertDialog(
             onDismissRequest = { payingSupplier = null },
-            title = { Text("Pay ${sup.name}") },
+            title = { Text("${s.payVendor}: ${sup.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Outstanding Balance: ${FormatUtils.formatCurrency(sup.outstandingBalance, currencySymbol)}")
-                    OutlinedTextField(value = amtStr, onValueChange = { amtStr = it }, label = { Text("Payment Amount ($currencySymbol)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    Text("${s.remainingBalance}: ${FormatUtils.formatCurrency(sup.outstandingBalance, currencySymbol)}")
+                    OutlinedTextField(value = amtStr, onValueChange = { amtStr = it }, label = { Text("${s.amountPaid} ($currencySymbol)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(PaymentMethod.CASH, PaymentMethod.BANK_TRANSFER).forEach { m ->
-                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m.label) })
+                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(s.shortPaymentMethod(m)) })
                         }
                     }
-                    OutlinedTextField(value = ref, onValueChange = { ref = it }, label = { Text("Invoice / Cheque Ref") }, singleLine = true)
+                    OutlinedTextField(value = ref, onValueChange = { ref = it }, label = { Text(s.invoiceChequeRef) }, singleLine = true)
                 }
             },
             confirmButton = {
@@ -339,9 +343,9 @@ fun SuppliersScreen(
                     val amt = amtStr.toDoubleOrNull() ?: 0.0
                     if (amt > 0) onRecordPayment(sup, amt, method, ref)
                     payingSupplier = null
-                }) { Text("Record Payment") }
+                }) { Text(s.recordPayment) }
             },
-            dismissButton = { TextButton(onClick = { payingSupplier = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { payingSupplier = null }) { Text(s.cancel) } }
         )
     }
 }

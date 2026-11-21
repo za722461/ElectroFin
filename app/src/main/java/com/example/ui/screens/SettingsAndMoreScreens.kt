@@ -26,9 +26,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.local.*
+import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.BusinessSettings
 import com.example.hardware.PairedPrinterDevice
 import com.example.hardware.ThermalPrinterManager
+import com.example.ui.i18n.LanguageTogglePill
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ThemeMode
 import com.example.util.FormatUtils
@@ -42,44 +45,74 @@ data class ModuleTile(
 
 @Composable
 fun MoreHubScreen(
+    currentLanguage: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onNavigateRoute: (String) -> Unit
 ) {
-    val modules = remember {
+    val s = LocalAppStrings.current
+    val modules = remember(s) {
         listOf(
-            ModuleTile("inventory", "Inventory", "Stock & Low Alerts", Icons.Filled.Inventory),
-            ModuleTile("purchases", "Purchases", "Supplier Invoices", Icons.Filled.LocalShipping),
-            ModuleTile("customers", "Customers", "Ledgers & KYC", Icons.Filled.People),
-            ModuleTile("suppliers", "Suppliers", "Payables & Vendors", Icons.Filled.Store),
-            ModuleTile("expenses", "Expenses", "Rent, Bills, Salaries", Icons.Filled.ReceiptLong),
-            ModuleTile("cashbook", "Cashbook", "Double-Entry Ledger", Icons.Filled.AccountBalanceWallet),
-            ModuleTile("reports", "Reports", "13 PDF & Excel Reports", Icons.Filled.Assessment),
-            ModuleTile("returns", "Returns & Warranty", "Claims & Repairs", Icons.Filled.BuildCircle),
-            ModuleTile("settings", "Settings & Owner", "Sync, Printer, PIN", Icons.Filled.Settings)
+            ModuleTile("inventory", s.titleInventory, s.moduleInventorySub, Icons.Filled.Inventory),
+            ModuleTile("purchases", s.titlePurchases, s.modulePurchasesSub, Icons.Filled.LocalShipping),
+            ModuleTile("customers", s.titleCustomers, s.moduleCustomersSub, Icons.Filled.People),
+            ModuleTile("suppliers", s.titleSuppliers, s.moduleSuppliersSub, Icons.Filled.Store),
+            ModuleTile("expenses", s.titleExpenses, s.moduleExpensesSub, Icons.Filled.ReceiptLong),
+            ModuleTile("cashbook", s.titleCashbook, s.moduleCashbookSub, Icons.Filled.AccountBalanceWallet),
+            ModuleTile("reports", s.titleReports, s.moduleReportsSub, Icons.Filled.Assessment),
+            ModuleTile("returns", s.titleReturns, s.moduleReturnsSub, Icons.Filled.BuildCircle),
+            ModuleTile("settings", s.titleSettings, s.moduleSettingsSub, Icons.Filled.Settings)
         )
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 156.dp),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        items(modules, key = { it.route }) { tile ->
-            ElevatedCard(
+    Column(modifier = Modifier.fillMaxSize()) {
+        ElevatedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onNavigateRoute(tile.route) }
-                    .testTag("more_tile_${tile.route}"),
-                shape = MaterialTheme.shapes.large
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(s.appLanguageTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(s.appLanguageSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(8.dp))
+                LanguageTogglePill(
+                    currentLanguage = currentLanguage,
+                    onSelectLanguage = onSelectLanguage
+                )
+            }
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 156.dp),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(modules, key = { it.route }) { tile ->
+                ElevatedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateRoute(tile.route) }
+                        .testTag("more_tile_${tile.route}"),
+                    shape = MaterialTheme.shapes.large
                 ) {
-                    Icon(tile.icon, contentDescription = tile.title, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-                    Text(tile.title, style = MaterialTheme.typography.titleMedium)
-                    Text(tile.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(tile.icon, contentDescription = tile.title, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                        Text(tile.title, style = MaterialTheme.typography.titleMedium)
+                        Text(tile.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -98,6 +131,7 @@ fun SettingsScreen(
     auditLogs: List<AuditLogEntity>,
     syncHistory: List<SyncHistoryEntity>,
     onThemeChange: (ThemeMode) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
     onSaveProfile: (String, String, String, String, String, String) -> Unit,
     onSetPrinter: (Int, String, String) -> Unit,
     onSaveSyncConfig: (String, String, Boolean) -> Unit,
@@ -109,6 +143,7 @@ fun SettingsScreen(
     onExportBackup: (android.net.Uri) -> Unit,
     onImportBackup: (android.net.Uri) -> Unit
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
 
@@ -121,11 +156,11 @@ fun SettingsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Store & Theme") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Cloud Sync") })
-            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Printer") })
-            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Owner PIN") })
-            Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text("Audit & Backup") })
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(s.tabStoreTheme) })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(s.tabCloudSync) })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(s.tabPrinter) })
+            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(s.tabOwnerPin) })
+            Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text(s.tabAuditBackup) })
         }
 
         when (tab) {
@@ -143,36 +178,56 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
-                        Text("Appearance Mode", style = MaterialTheme.typography.titleMedium)
+                        ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(s.appLanguageTitle, style = MaterialTheme.typography.titleMedium)
+                                Text(s.appLanguageSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    AppLanguage.entries.forEach { lang ->
+                                        FilterChip(
+                                            selected = settings.language == lang,
+                                            onClick = { onLanguageChange(lang) },
+                                            label = { Text(lang.displayName, fontWeight = FontWeight.SemiBold) },
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("settings_lang_${lang.code}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Text(s.appearanceMode, style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ThemeMode.entries.forEach { mode ->
                                 FilterChip(
                                     selected = settings.themeMode == mode,
                                     onClick = { onThemeChange(mode) },
-                                    label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                                    label = { Text(s.themeModeLabel(mode)) }
                                 )
                             }
                         }
                     }
                     item {
                         HorizontalDivider()
-                        Text("Business Profile & Agreement Template", style = MaterialTheme.typography.titleMedium)
+                        Text(s.businessProfileTemplate, style = MaterialTheme.typography.titleMedium)
                     }
-                    item { OutlinedTextField(value = bizName, onValueChange = { bizName = it }, label = { Text("Business Name") }, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField(value = tagline, onValueChange = { tagline = it }, label = { Text("Tagline") }, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number") }, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Shop Address") }, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField(value = currency, onValueChange = { currency = it }, label = { Text("Currency Symbol (e.g. Rs., $)") }, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField(value = terms, onValueChange = { terms = it }, label = { Text("Installment Agreement Legal Terms") }, minLines = 4, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(value = bizName, onValueChange = { bizName = it }, label = { Text(s.businessName) }, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(value = tagline, onValueChange = { tagline = it }, label = { Text(s.tagline) }, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(s.phoneNumber) }, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(s.shopAddress) }, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(value = currency, onValueChange = { currency = it }, label = { Text(s.currencySymbolLabel) }, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(value = terms, onValueChange = { terms = it }, label = { Text(s.installmentLegalTerms) }, minLines = 4, modifier = Modifier.fillMaxWidth()) }
                     item {
                         Button(
                             onClick = { onSaveProfile(bizName, tagline, phone, address, currency, terms) },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Save Profile & Terms") }
+                        ) { Text(s.saveProfileTerms) }
                     }
                     item {
                         OutlinedButton(onClick = onLoadSampleCatalog, modifier = Modifier.fillMaxWidth()) {
-                            Text("Load Starter Electronics Catalog (6 Categories)")
+                            Text(s.loadStarter6Cats)
                         }
                     }
                 }
@@ -198,20 +253,20 @@ fun SettingsScreen(
                                     )
                                     Column {
                                         Text(
-                                            text = "Live Cloud Firestore Sync",
+                                            text = s.liveCloudFirestoreSync,
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                         Text(
-                                            text = if (googleEmail.isNotBlank()) "Signed in: $googleEmail" else "Google session active",
+                                            text = if (googleEmail.isNotBlank()) googleEmail else s.googleSessionActive,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
                                 Text(
-                                    text = (if (isOnline) "Network: Online" else "Network: Offline") +
-                                        " • Pending Records: $pendingSyncCount",
+                                    text = (if (isOnline) s.networkOnline else s.networkOffline) +
+                                        " • $pendingSyncCount",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily)
                                 )
                                 if (lastSyncMessage.isNotBlank()) {
@@ -221,25 +276,25 @@ fun SettingsScreen(
                                     Button(onClick = onTriggerSync, modifier = Modifier.weight(1f)) {
                                         Icon(Icons.Filled.Sync, contentDescription = null)
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Sync Now")
+                                        Text(s.syncNow)
                                     }
                                     FilledTonalButton(onClick = onPullFromCloud, modifier = Modifier.weight(1f)) {
                                         Icon(Icons.Filled.CloudDownload, contentDescription = null)
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Restore Cloud")
+                                        Text(s.restoreCloud)
                                     }
                                 }
                                 OutlinedButton(onClick = onSignOutGoogle, modifier = Modifier.fillMaxWidth()) {
                                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Sign Out Google Account")
+                                    Text(s.signOutGoogleAccount)
                                 }
                             }
                         }
                     }
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Auto-Sync Live When Online")
+                            Text(s.autoSyncLiveOnline)
                             Switch(checked = autoSync, onCheckedChange = {
                                 autoSync = it
                                 onSaveSyncConfig(serverUrl, authToken, it)
@@ -248,14 +303,14 @@ fun SettingsScreen(
                     }
                     item {
                         HorizontalDivider()
-                        Text("Advanced: Optional Custom REST Endpoint", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(s.advancedRestEndpoint, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     item {
                         OutlinedTextField(
                             value = serverUrl,
                             onValueChange = { serverUrl = it },
-                            label = { Text("Custom REST Base URL (Optional)") },
-                            placeholder = { Text("Leave blank to use Live Cloud Firestore") },
+                            label = { Text(s.customRestUrlOpt) },
+                            placeholder = { Text(s.leaveBlankForFirestore) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -264,21 +319,21 @@ fun SettingsScreen(
                         OutlinedTextField(
                             value = authToken,
                             onValueChange = { authToken = it },
-                            label = { Text("JWT Bearer Token (Optional)") },
+                            label = { Text(s.jwtTokenOpt) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
                     item {
                         OutlinedButton(onClick = { onSaveSyncConfig(serverUrl, authToken, autoSync) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Save Advanced Sync Settings")
+                            Text(s.saveAdvancedSync)
                         }
                     }
-                    item { Text("Sync History", style = MaterialTheme.typography.titleMedium) }
+                    item { Text(s.syncHistory, style = MaterialTheme.typography.titleMedium) }
                     items(syncHistory, key = { it.id }) { h ->
                         ElevatedCard(shape = MaterialTheme.shapes.small) {
                             Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                Text("${h.status} • ${h.itemsSynced} items", fontWeight = FontWeight.SemiBold)
+                                Text("${h.status} • ${h.itemsSynced}", fontWeight = FontWeight.SemiBold)
                                 Text(h.message, style = MaterialTheme.typography.bodySmall)
                                 Text(FormatUtils.formatDateTime(h.syncedAt), style = MaterialTheme.typography.labelSmall)
                             }
@@ -303,13 +358,13 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
-                        Text("Active Printer: ${settings.printerName} (${settings.printerPaperWidthMm}mm)", fontWeight = FontWeight.Bold)
+                        Text("${settings.printerName} (${settings.printerPaperWidthMm}mm)", fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                             listOf(58, 80).forEach { w ->
                                 FilterChip(
                                     selected = settings.printerPaperWidthMm == w,
                                     onClick = { onSetPrinter(w, settings.printerMacAddress, settings.printerName) },
-                                    label = { Text("${w}mm Paper") }
+                                    label = { Text("${w}mm") }
                                 )
                             }
                         }
@@ -320,7 +375,7 @@ fun SettingsScreen(
                             } else {
                                 pairedDevices = ThermalPrinterManager.getPairedPrinters(context)
                             }
-                        }) { Text("Scan Paired Bluetooth Printers") }
+                        }) { Text(s.scanPairedPrinters) }
                     }
                     items(pairedDevices) { dev ->
                         ElevatedCard(
@@ -334,7 +389,7 @@ fun SettingsScreen(
                                     Text(dev.address, style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily))
                                 }
                                 if (settings.printerMacAddress == dev.address) {
-                                    Icon(Icons.Filled.CheckCircle, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -359,19 +414,19 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column {
-                                    Text(owner?.fullName ?: "Shop Owner", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                                    Text("Single-Owner Shop Mode (@${owner?.username ?: "owner"})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(s.shopOwner, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                    Text("${s.singleOwnerShopMode} (@${owner?.username ?: "owner"})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 }
-                                Icon(Icons.Filled.VerifiedUser, contentDescription = "Shop Owner", tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Filled.VerifiedUser, contentDescription = s.shopOwner, tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
                     item {
-                        Text("Change Shop Owner PIN", style = MaterialTheme.typography.titleMedium)
+                        Text(s.changeOwnerPin, style = MaterialTheme.typography.titleMedium)
                         OutlinedTextField(
                             value = newPin,
                             onValueChange = { if (it.length <= 8 && it.all { ch -> ch.isDigit() }) newPin = it },
-                            label = { Text("New PIN (4-8 digits)") },
+                            label = { Text(s.newPinRange) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -380,7 +435,7 @@ fun SettingsScreen(
                         OutlinedTextField(
                             value = confirmPin,
                             onValueChange = { if (it.length <= 8 && it.all { ch -> ch.isDigit() }) confirmPin = it },
-                            label = { Text("Confirm New PIN") },
+                            label = { Text(s.confirmNewPin) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             singleLine = true,
                             isError = confirmPin.isNotEmpty() && newPin != confirmPin,
@@ -396,7 +451,7 @@ fun SettingsScreen(
                             enabled = newPin.length in 4..8 && newPin == confirmPin,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Update Shop Owner PIN")
+                            Text(s.updateOwnerPin)
                         }
                     }
                 }
@@ -413,15 +468,15 @@ fun SettingsScreen(
                                 Button(
                                     onClick = { exportLauncher.launch("electropos_backup_${System.currentTimeMillis()}.json") },
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Backup Database") }
+                                ) { Text(s.backupDatabase) }
                                 FilledTonalButton(
                                     onClick = { importLauncher.launch(arrayOf("application/json")) },
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Restore Backup") }
+                                ) { Text(s.restoreBackup) }
                             }
                         }
                     }
-                    item { Text("Security & Activity Audit Logs", style = MaterialTheme.typography.titleMedium) }
+                    item { Text(s.securityAuditLogs, style = MaterialTheme.typography.titleMedium) }
                     items(auditLogs, key = { it.id }) { log ->
                         ElevatedCard(shape = MaterialTheme.shapes.small) {
                             Column(Modifier.fillMaxWidth().padding(12.dp)) {

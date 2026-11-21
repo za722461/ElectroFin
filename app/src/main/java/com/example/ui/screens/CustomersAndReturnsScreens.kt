@@ -25,6 +25,7 @@ import coil.compose.AsyncImage
 import com.example.data.local.*
 import com.example.ui.components.EmptyStateBanner
 import com.example.ui.components.SyncBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LossRed
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ProfitGreen
@@ -39,6 +40,7 @@ fun CustomersScreen(
     currencySymbol: String,
     onSaveCustomer: (CustomerEntity, () -> Unit) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var search by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var selectedCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
@@ -55,7 +57,7 @@ fun CustomersScreen(
             ExtendedFloatingActionButton(
                 onClick = { showAdd = true },
                 icon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
-                text = { Text("Add Customer") }
+                text = { Text(s.addCustomer) }
             )
         }
     ) { innerPadding ->
@@ -63,7 +65,7 @@ fun CustomersScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = { Text("Search customer name, CNIC, or mobile") },
+                placeholder = { Text(s.searchCustomerPlaceholder) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
@@ -77,8 +79,8 @@ fun CustomersScreen(
                     item {
                         EmptyStateBanner(
                             icon = Icons.Filled.People,
-                            title = "No Customers Registered",
-                            description = "Customers added manually or during POS Cash/Installment sales appear here with full ledgers."
+                            title = s.noCustomersTitle,
+                            description = s.noCustomersDesc
                         )
                     }
                 }
@@ -116,10 +118,10 @@ fun CustomersScreen(
                                     Text(cust.name, style = MaterialTheme.typography.titleMedium)
                                     SyncBadge(cust.syncStatus)
                                 }
-                                Text("${cust.mobile} • CNIC: ${cust.cnic.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
+                                Text("${cust.mobile} • ${cust.cnic.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
                                 Text(
-                                    "Paid: ${FormatUtils.formatCurrency(totalPaid, currencySymbol)} | Due: ${FormatUtils.formatCurrency(remaining, currencySymbol)}" +
-                                        if (overdueCount > 0) " • $overdueCount overdue" else "",
+                                    "${s.amountPaid}: ${FormatUtils.formatCurrency(totalPaid, currencySymbol)} | ${s.remainingBalance}: ${FormatUtils.formatCurrency(remaining, currencySymbol)}" +
+                                        if (overdueCount > 0) " • ! $overdueCount" else "",
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                                     color = if (overdueCount > 0) LossRed else ProfitGreen
                                 )
@@ -161,38 +163,38 @@ fun CustomersScreen(
 
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("Add Customer") },
+            title = { Text(s.addCustomer) },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Customer's Own Data (Compulsory)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name*") }, isError = name.isBlank(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = father, onValueChange = { father = it }, label = { Text("Father Name*") }, isError = father.isBlank(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = cnic, onValueChange = { cnic = it }, label = { Text("CNIC Number*") }, isError = cnic.isBlank(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = mobile, onValueChange = { mobile = it }, label = { Text("Mobile Number*") }, isError = mobile.isBlank(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Complete Address*") }, isError = address.isBlank(), modifier = Modifier.fillMaxWidth())
+                    Text(s.customerDataCompulsory, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.fullNameReq) }, isError = name.isBlank(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = father, onValueChange = { father = it }, label = { Text(s.fatherNameReq) }, isError = father.isBlank(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = cnic, onValueChange = { cnic = it }, label = { Text(s.cnicReq) }, isError = cnic.isBlank(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = mobile, onValueChange = { mobile = it }, label = { Text(s.mobileReq) }, isError = mobile.isBlank(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(s.completeAddressReq) }, isError = address.isBlank(), modifier = Modifier.fillMaxWidth())
 
                     HorizontalDivider()
-                    Text("Extra Details & Guarantor (Optional)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(value = whatsapp, onValueChange = { whatsapp = it }, label = { Text("WhatsApp # (Optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("City (Optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text(s.extraDetailsGuarantorOpt, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(value = whatsapp, onValueChange = { whatsapp = it }, label = { Text(s.whatsappOpt) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text(s.cityOpt) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.weight(1f)) {
-                            Text(if (photoUri.isBlank()) "Photo" else "Photo ✓")
+                            Text(if (photoUri.isBlank()) s.photoOpt else s.photoChecked)
                         }
                         OutlinedButton(onClick = { frontPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.weight(1f)) {
-                            Text(if (cnicFrontUri.isBlank()) "CNIC F" else "Front ✓")
+                            Text(if (cnicFrontUri.isBlank()) s.cnicFront else s.cnicFrontChecked)
                         }
                         OutlinedButton(onClick = { backPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.weight(1f)) {
-                            Text(if (cnicBackUri.isBlank()) "CNIC B" else "Back ✓")
+                            Text(if (cnicBackUri.isBlank()) s.cnicBack else s.cnicBackChecked)
                         }
                     }
-                    OutlinedTextField(value = guarantorName, onValueChange = { guarantorName = it }, label = { Text("Guarantor Name (Optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = guarantorPhone, onValueChange = { guarantorPhone = it }, label = { Text("Guarantor Phone (Optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = guarantorCnic, onValueChange = { guarantorCnic = it }, label = { Text("Guarantor CNIC (Optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = guarantorAddress, onValueChange = { guarantorAddress = it }, label = { Text("Guarantor Address (Optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = guarantorName, onValueChange = { guarantorName = it }, label = { Text(s.guarantorNameOpt) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = guarantorPhone, onValueChange = { guarantorPhone = it }, label = { Text(s.guarantorPhoneOpt) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = guarantorCnic, onValueChange = { guarantorCnic = it }, label = { Text(s.guarantorCnicOpt) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = guarantorAddress, onValueChange = { guarantorAddress = it }, label = { Text(s.guarantorAddressOpt) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -220,9 +222,9 @@ fun CustomersScreen(
                         }
                     },
                     enabled = isCoreValid
-                ) { Text("Save") }
+                ) { Text(s.save) }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text(s.cancel) } }
         )
     }
 
@@ -231,26 +233,26 @@ fun CustomersScreen(
         val custContracts = contracts.filter { it.customerId == cust.id }
         AlertDialog(
             onDismissRequest = { selectedCustomer = null },
-            title = { Text("${cust.name} — Ledger") },
+            title = { Text(cust.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Mobile: ${cust.mobile} | WhatsApp: ${cust.whatsapp.ifBlank { cust.mobile }}")
-                    Text("CNIC: ${cust.cnic.ifBlank { "-" }} | Address: ${cust.address}, ${cust.city}", style = MaterialTheme.typography.bodySmall)
+                    Text("${cust.mobile} | ${cust.whatsapp.ifBlank { cust.mobile }}")
+                    Text("${cust.cnic.ifBlank { "-" }} | ${cust.address}, ${cust.city}", style = MaterialTheme.typography.bodySmall)
                     if (cust.guarantorName.isNotBlank()) {
-                        Text("Guarantor: ${cust.guarantorName} (${cust.guarantorPhone})", style = MaterialTheme.typography.bodySmall)
+                        Text("${cust.guarantorName} (${cust.guarantorPhone})", style = MaterialTheme.typography.bodySmall)
                     }
                     HorizontalDivider()
-                    Text("Cash Sales (${custSales.count { it.saleType == SaleType.CASH }})", fontWeight = FontWeight.SemiBold)
-                    custSales.filter { it.saleType == SaleType.CASH }.take(5).forEach { s ->
-                        Text("${s.invoiceNumber}: ${FormatUtils.formatCurrency(s.grandTotal, currencySymbol)}", style = MaterialTheme.typography.bodySmall)
+                    Text("${s.cashSales} (${custSales.count { it.saleType == SaleType.CASH }})", fontWeight = FontWeight.SemiBold)
+                    custSales.filter { it.saleType == SaleType.CASH }.take(5).forEach { sale ->
+                        Text("${sale.invoiceNumber}: ${FormatUtils.formatCurrency(sale.grandTotal, currencySymbol)}", style = MaterialTheme.typography.bodySmall)
                     }
-                    Text("Installment Contracts (${custContracts.size})", fontWeight = FontWeight.SemiBold)
+                    Text("${s.installments} (${custContracts.size})", fontWeight = FontWeight.SemiBold)
                     custContracts.forEach { c ->
-                        Text("${c.invoiceNumber} (${c.productName}): Due ${FormatUtils.formatCurrency(c.currentOutstanding, currencySymbol)}", style = MaterialTheme.typography.bodySmall)
+                        Text("${c.invoiceNumber} (${c.productName}): ${FormatUtils.formatCurrency(c.currentOutstanding, currencySymbol)}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { selectedCustomer = null }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { selectedCustomer = null }) { Text(s.close) } }
         )
     }
 }
@@ -264,6 +266,7 @@ fun ReturnsWarrantyScreen(
     onCreateClaim: (ProductEntity, String, String, ReturnClaimType, ReturnCondition, Int, Double, String) -> Unit,
     onUpdateStatus: (ReturnWarrantyEntity, ClaimStatus) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var showCreate by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -271,7 +274,7 @@ fun ReturnsWarrantyScreen(
             ExtendedFloatingActionButton(
                 onClick = { showCreate = true },
                 icon = { Icon(Icons.Filled.AssignmentReturn, contentDescription = null) },
-                text = { Text("New Claim / Return") }
+                text = { Text(s.newClaimReturn) }
             )
         }
     ) { innerPadding ->
@@ -284,8 +287,8 @@ fun ReturnsWarrantyScreen(
                 item {
                     EmptyStateBanner(
                         icon = Icons.Filled.BuildCircle,
-                        title = "No Returns or Warranty Claims",
-                        description = "Process cash/installment returns, product exchanges, warranty repairs, and refunds with automatic stock & cashbook adjustments."
+                        title = s.noReturnsTitle,
+                        description = s.noReturnsDesc
                     )
                 }
             }
@@ -293,16 +296,16 @@ fun ReturnsWarrantyScreen(
                 ElevatedCard(shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${claim.claimType.label} • ${claim.productName}", fontWeight = FontWeight.SemiBold)
-                            Text(claim.status.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text("${s.returnTypeLabel(claim.claimType)} • ${claim.productName}", fontWeight = FontWeight.SemiBold)
+                            Text(s.claimStatusLabel(claim.status), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
-                        Text("Customer: ${claim.customerName} • Invoice: ${claim.invoiceNumber.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
-                        Text("Condition: ${claim.condition.label} | Qty: ${claim.quantity} | Refund: ${FormatUtils.formatCurrency(claim.refundAmount, currencySymbol)}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily))
+                        Text("${claim.customerName} • ${claim.invoiceNumber.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
+                        Text("${s.returnConditionLabel(claim.condition)} | ${s.qtyLabel}: ${claim.quantity} | ${FormatUtils.formatCurrency(claim.refundAmount, currencySymbol)}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily))
                         if (claim.repairNotes.isNotBlank()) Text(claim.repairNotes, style = MaterialTheme.typography.bodySmall)
                         if (claim.status == ClaimStatus.OPEN || claim.status == ClaimStatus.IN_REPAIR) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { onUpdateStatus(claim, ClaimStatus.RESOLVED) }) {
-                                    Text("Mark Resolved")
+                                    Text(s.markResolved)
                                 }
                             }
                         }
@@ -325,18 +328,18 @@ fun ReturnsWarrantyScreen(
 
         AlertDialog(
             onDismissRequest = { showCreate = false },
-            title = { Text("Return / Warranty / Repair") },
+            title = { Text(s.returnWarrantyRepair) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (products.isEmpty()) {
-                        Text("Add products first.")
+                        Text(s.addProductsFirst)
                     } else {
                         ExposedDropdownMenuBox(expanded = prodExpanded, onExpandedChange = { prodExpanded = !prodExpanded }) {
                             OutlinedTextField(
                                 value = selectedProd?.name ?: "",
                                 onValueChange = {},
                                 readOnly = true,
-                                label = { Text("Product") },
+                                label = { Text(s.productLabel) },
                                 modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                             )
                             ExposedDropdownMenu(expanded = prodExpanded, onDismissRequest = { prodExpanded = false }) {
@@ -347,26 +350,26 @@ fun ReturnsWarrantyScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             ReturnClaimType.entries.take(3).forEach { t ->
-                                FilterChip(selected = claimType == t, onClick = { claimType = t }, label = { Text(t.label.split(" ").first()) })
+                                FilterChip(selected = claimType == t, onClick = { claimType = t }, label = { Text(s.returnTypeLabel(t)) })
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(ReturnClaimType.WARRANTY_CLAIM, ReturnClaimType.REPAIR).forEach { t ->
-                                FilterChip(selected = claimType == t, onClick = { claimType = t }, label = { Text(t.label.split(" ").first()) })
+                                FilterChip(selected = claimType == t, onClick = { claimType = t }, label = { Text(s.returnTypeLabel(t)) })
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             ReturnCondition.entries.forEach { c ->
-                                FilterChip(selected = condition == c, onClick = { condition = c }, label = { Text(c.label) })
+                                FilterChip(selected = condition == c, onClick = { condition = c }, label = { Text(s.returnConditionLabel(c)) })
                             }
                         }
-                        OutlinedTextField(value = invoiceNo, onValueChange = { invoiceNo = it }, label = { Text("Invoice #") }, singleLine = true)
-                        OutlinedTextField(value = customerName, onValueChange = { customerName = it }, label = { Text("Customer Name") }, singleLine = true)
+                        OutlinedTextField(value = invoiceNo, onValueChange = { invoiceNo = it }, label = { Text(s.invoiceNo) }, singleLine = true)
+                        OutlinedTextField(value = customerName, onValueChange = { customerName = it }, label = { Text(s.customerNameReq.removeSuffix("*")) }, singleLine = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = qtyStr, onValueChange = { qtyStr = it }, label = { Text("Qty") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                            OutlinedTextField(value = refundStr, onValueChange = { refundStr = it }, label = { Text("Refund ($currencySymbol)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = qtyStr, onValueChange = { qtyStr = it }, label = { Text(s.qtyLabel) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = refundStr, onValueChange = { refundStr = it }, label = { Text("$currencySymbol") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                         }
-                        OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Repair / Return Notes") })
+                        OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(s.repairReturnNotes) })
                     }
                 }
             },
@@ -375,15 +378,15 @@ fun ReturnsWarrantyScreen(
                     onClick = {
                         val p = selectedProd ?: return@Button
                         onCreateClaim(
-                            p, invoiceNo, customerName.ifBlank { "Walk-in" }, claimType, condition,
+                            p, invoiceNo, customerName.ifBlank { s.walkIn }, claimType, condition,
                             qtyStr.toIntOrNull() ?: 1, refundStr.toDoubleOrNull() ?: 0.0, notes
                         )
                         showCreate = false
                     },
                     enabled = selectedProd != null
-                ) { Text("Submit") }
+                ) { Text(s.submit) }
             },
-            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text(s.cancel) } }
         )
     }
 }

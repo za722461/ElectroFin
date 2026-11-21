@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.SyncStatus
 import com.example.data.local.UserAccountEntity
 import com.example.ui.ChartBarPoint
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.*
 import com.example.util.FormatUtils
 
@@ -45,6 +46,7 @@ fun PosTopBar(
     onLogoutClick: () -> Unit,
     navigationIcon: (@Composable () -> Unit)? = null
 ) {
+    val s = LocalAppStrings.current
     TopAppBar(
         title = {
             Column {
@@ -56,7 +58,7 @@ fun PosTopBar(
                 )
                 if (activeUser != null) {
                     Text(
-                        text = "${activeUser.fullName} • ${activeUser.role.displayName}",
+                        text = s.shopOwner,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -91,15 +93,15 @@ fun PosTopBar(
             ) {
                 Icon(
                     imageVector = if (!isOnline) Icons.Filled.CloudOff else if (pendingSyncCount > 0) Icons.Filled.Sync else Icons.Filled.CloudDone,
-                    contentDescription = if (isOnline) "Online sync status" else "Offline mode",
+                    contentDescription = if (isOnline) s.onlineSyncStatus else s.offlineMode,
                     tint = pillTextColor,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = when {
-                        !isOnline -> "Offline ($pendingSyncCount)"
-                        pendingSyncCount > 0 -> "Sync ($pendingSyncCount)"
-                        else -> "Synced"
+                        !isOnline -> "${s.offlineMode} ($pendingSyncCount)"
+                        pendingSyncCount > 0 -> "${s.syncNow} ($pendingSyncCount)"
+                        else -> s.synced
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = pillTextColor
@@ -111,7 +113,7 @@ fun PosTopBar(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Logout,
-                    contentDescription = "Switch staff user or sign out"
+                    contentDescription = s.switchOrSignOut
                 )
             }
         },
@@ -194,6 +196,7 @@ fun KpiStatCard(
 
 @Composable
 fun SyncBadge(status: SyncStatus) {
+    val s = LocalAppStrings.current
     val (bg, fg) = when (status) {
         SyncStatus.SYNCED -> ProfitGreenContainer to ProfitGreen
         SyncStatus.PENDING_SYNC -> WarningAmberContainer to WarningAmber
@@ -207,7 +210,7 @@ fun SyncBadge(status: SyncStatus) {
             .padding(horizontal = 7.dp, vertical = 2.dp)
     ) {
         Text(
-            text = status.label,
+            text = s.syncLabel(status),
             style = MaterialTheme.typography.labelSmall,
             color = fg
         )
@@ -220,6 +223,7 @@ fun SalesVsExpenseCanvasChart(
     currencySymbol: String,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     val salesColor = MaterialTheme.colorScheme.primary
     val expenseColor = AmberTertiary
     val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
@@ -230,10 +234,10 @@ fun SalesVsExpenseCanvasChart(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Sales vs Expenses", style = MaterialTheme.typography.titleMedium)
+            Text(s.salesVsExpenses, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LegendDot("Sales", salesColor)
-                LegendDot("Expenses", expenseColor)
+                LegendDot(s.salesWord, salesColor)
+                LegendDot(s.expensesWord, expenseColor)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -328,9 +332,10 @@ fun CashVsInstallmentRingChart(
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-            Text("Today's Revenue Mix", style = MaterialTheme.typography.titleMedium)
-            LegendDot("Cash: ${FormatUtils.formatCurrency(cashSales, currencySymbol)}", cashColor)
-            LegendDot("Installment: ${FormatUtils.formatCurrency(installmentSales, currencySymbol)}", instColor)
+            val s = LocalAppStrings.current
+            Text(s.todaysRevenueMix, style = MaterialTheme.typography.titleMedium)
+            LegendDot("${s.cashWord}: ${FormatUtils.formatCurrency(cashSales, currencySymbol)}", cashColor)
+            LegendDot("${s.installmentWord}: ${FormatUtils.formatCurrency(installmentSales, currencySymbol)}", instColor)
         }
     }
 }
