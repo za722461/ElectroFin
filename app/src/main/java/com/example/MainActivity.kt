@@ -14,12 +14,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.auth.authStateFlow
+import com.example.auth.signOutGoogle
 import com.example.ui.ElectroPosViewModel
 import com.example.ui.components.PosTopBar
 import com.example.ui.dialogs.CashReceiptDialog
@@ -27,6 +30,8 @@ import com.example.ui.dialogs.InstallmentAgreementDialog
 import com.example.ui.dialogs.InstallmentPaymentReceiptDialog
 import com.example.ui.screens.*
 import com.example.ui.theme.ElectroPosTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 
 object AppRoutes {
     const val DASHBOARD = "dashboard"
@@ -57,69 +62,86 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as ElectroPosApp
         setContent {
-            val viewModel: ElectroPosViewModel = viewModel(factory = ElectroPosViewModel.Factory(app))
-            val state by viewModel.uiState.collectAsStateWithLifecycle()
-            val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
-            val cashReceipt by viewModel.lastCashSaleReceipt.collectAsStateWithLifecycle()
-            val agreement by viewModel.lastInstallmentAgreement.collectAsStateWithLifecycle()
-            val instReceipt by viewModel.lastInstallmentReceipt.collectAsStateWithLifecycle()
+            val firebaseUser by remember { Firebase.auth.authStateFlow() }
+                .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
-            val snackbarHostState = remember { SnackbarHostState() }
-            LaunchedEffect(Unit) {
-                viewModel.snackbarMessage.collect { msg ->
-                    snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+            val user = firebaseUser
+            if (user == null) {
+                ElectroPosTheme {
+                    GoogleAuthScreen(onAuthSuccess = {})
                 }
-            }
+            } else {
+                val uid = user.uid
+                val email = user.email ?: ""
+                key(uid) {
+                    val viewModel: ElectroPosViewModel = viewModel(
+                        key = uid,
+                        factory = ElectroPosViewModel.Factory(app, uid, email)
+                    )
+                    val state by viewModel.uiState.collectAsStateWithLifecycle()
+                    val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
+                    val cashReceipt by viewModel.lastCashSaleReceipt.collectAsStateWithLifecycle()
+                    val agreement by viewModel.lastInstallmentAgreement.collectAsStateWithLifecycle()
+                    val instReceipt by viewModel.lastInstallmentReceipt.collectAsStateWithLifecycle()
 
-            ElectroPosTheme(themeMode = state.settings.themeMode) {
-                val activeUser = state.activeUser
-                if (activeUser == null) {
-                    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
-                        Box(Modifier.padding(innerPadding)) {
-                            AuthPinScreen(
-                                users = state.users,
-                                businessName = state.settings.businessName,
-                                isOnline = state.isOnline,
-                                onLogin = { user, pin, cb -> viewModel.loginWithPin(user, pin, cb) }
+                    val snackbarHostState = remember { SnackbarHostState() }
+                    LaunchedEffect(Unit) {
+                        viewModel.snackbarMessage.collect { msg ->
+                            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+                        }
+                    }
+
+                    ElectroPosTheme(themeMode = state.settings.themeMode) {
+                        val activeUser = state.activeUser
+                        if (activeUser == null) {
+                            Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
+                                Box(Modifier.padding(innerPadding)) {
+                                    AuthPinScreen(
+                                        users = state.users,
+                                        businessName = state.settings.businessName,
+                                        isOnline = state.isOnline,
+                                        onLogin = { owner, pin, cb -> viewModel.loginWithPin(owner, pin, cb) }
+                                    )
+                                }
+                            }
+                        } else {
+                            MainAppShell(
+                                viewModel = viewModel,
+                                state = state,
+                                metrics = metrics,
+                                snackbarHostState = snackbarHostState
+                            )
+                        }
+
+                        cashReceipt?.let { (sale, items) ->
+                            CashReceiptDialog(
+                                settings = state.settings,
+                                sale = sale,
+                                items = items,
+                                onNotify = { viewModel.emitMessage(it) },
+                                onDismiss = { viewModel.clearLastCashReceipt() }
+                            )
+                        }
+
+                        agreement?.let { (contract, schedules) ->
+                            InstallmentAgreementDialog(
+                                settings = state.settings,
+                                contract = contract,
+                                schedules = schedules,
+                                onDismiss = { viewModel.clearLastAgreement() }
+                            )
+                        }
+
+                        instReceipt?.let { (contract, payment) ->
+                            InstallmentPaymentReceiptDialog(
+                                settings = state.settings,
+                                contract = contract,
+                                payment = payment,
+                                onNotify = { viewModel.emitMessage(it) },
+                                onDismiss = { viewModel.clearLastInstallmentReceipt() }
                             )
                         }
                     }
-                } else {
-                    MainAppShell(
-                        viewModel = viewModel,
-                        state = state,
-                        metrics = metrics,
-                        snackbarHostState = snackbarHostState
-                    )
-                }
-
-                cashReceipt?.let { (sale, items) ->
-                    CashReceiptDialog(
-                        settings = state.settings,
-                        sale = sale,
-                        items = items,
-                        onNotify = { viewModel.emitMessage(it) },
-                        onDismiss = { viewModel.clearLastCashReceipt() }
-                    )
-                }
-
-                agreement?.let { (contract, schedules) ->
-                    InstallmentAgreementDialog(
-                        settings = state.settings,
-                        contract = contract,
-                        schedules = schedules,
-                        onDismiss = { viewModel.clearLastAgreement() }
-                    )
-                }
-
-                instReceipt?.let { (contract, payment) ->
-                    InstallmentPaymentReceiptDialog(
-                        settings = state.settings,
-                        contract = contract,
-                        payment = payment,
-                        onNotify = { viewModel.emitMessage(it) },
-                        onDismiss = { viewModel.clearLastInstallmentReceipt() }
-                    )
                 }
             }
         }
@@ -134,6 +156,8 @@ private fun MainAppShell(
     snackbarHostState: SnackbarHostState
 ) {
     val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(navController.context) { CredentialManager.create(navController.context) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: AppRoutes.DASHBOARD
     var preselectedInstallmentProductId by remember { mutableStateOf<Long?>(null) }
@@ -396,6 +420,7 @@ private fun MainAppShell(
                         SettingsScreen(
                             settings = state.settings,
                             isOnline = state.isOnline,
+                            googleEmail = state.googleEmail,
                             pendingSyncCount = state.pendingSyncCount,
                             lastSyncMessage = state.lastSyncMessage,
                             activeUser = state.activeUser,
@@ -407,6 +432,10 @@ private fun MainAppShell(
                             onSetPrinter = { w, mac, name -> viewModel.setPrinterConfig(w, mac, name) },
                             onSaveSyncConfig = { url, tok, auto -> viewModel.setSyncConfig(url, tok, auto) },
                             onTriggerSync = { viewModel.triggerSync() },
+                            onPullFromCloud = { viewModel.pullFromCloud() },
+                            onSignOutGoogle = {
+                                signOutGoogle(credentialManager, scope)
+                            },
                             onUpdateOwnerPin = { pin -> viewModel.updateOwnerPin(pin) },
                             onLoadSampleCatalog = { viewModel.loadSampleCatalog() },
                             onExportBackup = { uri -> viewModel.exportBackup(navController.context, uri) },

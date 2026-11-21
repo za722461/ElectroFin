@@ -1,0 +1,361 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidProduct(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 64 &&
+             data.retailPrice is number && data.retailPrice >= 0 &&
+             data.stockQty is int &&
+             (!('brand' in data) || (data.brand is string && data.brand.size() <= 200)) &&
+             (!('modelNumber' in data) || (data.modelNumber is string && data.modelNumber.size() <= 200)) &&
+             (!('barcode' in data) || (data.barcode is string && data.barcode.size() <= 200)) &&
+             (!('serialOrImei' in data) || (data.serialOrImei is string && data.serialOrImei.size() <= 500)) &&
+             (!('variations' in data) || (data.variations is string && data.variations.size() <= 500)) &&
+             (!('purchasePrice' in data) || (data.purchasePrice is number && data.purchasePrice >= 0)) &&
+             (!('wholesalePrice' in data) || (data.wholesalePrice is number && data.wholesalePrice >= 0)) &&
+             (!('installmentPrice' in data) || (data.installmentPrice is number && data.installmentPrice >= 0)) &&
+             (!('minStockAlert' in data) || data.minStockAlert is int) &&
+             (!('warrantyMonths' in data) || data.warrantyMonths is int) &&
+             (!('supplierName' in data) || (data.supplierName is string && data.supplierName.size() <= 200)) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+             (!('clientUpdatedAt' in data) || data.clientUpdatedAt is int);
+    }
+
+    function isValidCustomer(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+             data.mobile is string && data.mobile.size() >= 1 && data.mobile.size() <= 64 &&
+             (!('fatherName' in data) || (data.fatherName is string && data.fatherName.size() <= 200)) &&
+             (!('cnic' in data) || (data.cnic is string && data.cnic.size() <= 64)) &&
+             (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 64)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 500)) &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 128)) &&
+             (!('guarantorName' in data) || (data.guarantorName is string && data.guarantorName.size() <= 200)) &&
+             (!('guarantorCnic' in data) || (data.guarantorCnic is string && data.guarantorCnic.size() <= 64)) &&
+             (!('guarantorPhone' in data) || (data.guarantorPhone is string && data.guarantorPhone.size() <= 64)) &&
+             (!('guarantorAddress' in data) || (data.guarantorAddress is string && data.guarantorAddress.size() <= 500)) &&
+             (!('clientUpdatedAt' in data) || data.clientUpdatedAt is int);
+    }
+
+    function isValidSupplier(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+             data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 64 &&
+             (!('contactPerson' in data) || (data.contactPerson is string && data.contactPerson.size() <= 200)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 500)) &&
+             (!('totalPurchased' in data) || (data.totalPurchased is number && data.totalPurchased >= 0)) &&
+             (!('totalPaid' in data) || (data.totalPaid is number && data.totalPaid >= 0)) &&
+             (!('clientUpdatedAt' in data) || data.clientUpdatedAt is int);
+    }
+
+    function isValidSale(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 128 &&
+             data.saleType is string && data.saleType in ['CASH', 'INSTALLMENT'] &&
+             data.grandTotal is number && data.grandTotal >= 0 &&
+             data.paidAmount is number && data.paidAmount >= 0 &&
+             data.saleDate is int &&
+             (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 200)) &&
+             (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 64)) &&
+             (!('subtotal' in data) || data.subtotal is number) &&
+             (!('discountAmount' in data) || data.discountAmount is number) &&
+             (!('remainingAmount' in data) || data.remainingAmount is number) &&
+             (!('totalCost' in data) || data.totalCost is number) &&
+             (!('profitAmount' in data) || data.profitAmount is number) &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 64)) &&
+             (!('cashierName' in data) || (data.cashierName is string && data.cashierName.size() <= 200)) &&
+             (!('status' in data) || (data.status is string && data.status.size() <= 64));
+    }
+
+    function isValidInstallmentContract(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 128 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 200 &&
+             data.customerPhone is string && data.customerPhone.size() >= 1 && data.customerPhone.size() <= 64 &&
+             data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 200 &&
+             data.remainingAmount is number && data.remainingAmount >= 0 &&
+             data.status is string && data.status in ['ACTIVE', 'COMPLETED', 'OVERDUE', 'DEFAULTED', 'RETURNED'] &&
+             (!('customerFatherName' in data) || (data.customerFatherName is string && data.customerFatherName.size() <= 200)) &&
+             (!('customerCnic' in data) || (data.customerCnic is string && data.customerCnic.size() <= 64)) &&
+             (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 500)) &&
+             (!('guarantorName' in data) || (data.guarantorName is string && data.guarantorName.size() <= 200)) &&
+             (!('guarantorCnic' in data) || (data.guarantorCnic is string && data.guarantorCnic.size() <= 64)) &&
+             (!('guarantorPhone' in data) || (data.guarantorPhone is string && data.guarantorPhone.size() <= 64)) &&
+             (!('guarantorAddress' in data) || (data.guarantorAddress is string && data.guarantorAddress.size() <= 500)) &&
+             (!('productBrand' in data) || (data.productBrand is string && data.productBrand.size() <= 200)) &&
+             (!('productModel' in data) || (data.productModel is string && data.productModel.size() <= 200)) &&
+             (!('productSerialOrImei' in data) || (data.productSerialOrImei is string && data.productSerialOrImei.size() <= 500)) &&
+             (!('productPurchasePrice' in data) || data.productPurchasePrice is number) &&
+             (!('cashSalePrice' in data) || data.cashSalePrice is number) &&
+             (!('installmentSalePrice' in data) || data.installmentSalePrice is number) &&
+             (!('specialDiscount' in data) || data.specialDiscount is number) &&
+             (!('downPayment' in data) || data.downPayment is number) &&
+             (!('advancePayment' in data) || data.advancePayment is number) &&
+             (!('totalPaidTowardInstallments' in data) || data.totalPaidTowardInstallments is number) &&
+             (!('numberOfInstallments' in data) || data.numberOfInstallments is int) &&
+             (!('frequency' in data) || (data.frequency is string && data.frequency.size() <= 64)) &&
+             (!('installmentAmount' in data) || data.installmentAmount is number) &&
+             (!('lateFeePerDay' in data) || data.lateFeePerDay is number) &&
+             (!('startDate' in data) || data.startDate is int) &&
+             (!('firstDueDate' in data) || data.firstDueDate is int) &&
+             (!('agreementDate' in data) || data.agreementDate is int);
+    }
+
+    function isValidInstallmentPayment(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 128 &&
+             data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 128 &&
+             data.amountPaid is number && data.amountPaid >= 0 &&
+             data.paymentDate is int &&
+             (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 200)) &&
+             (!('lateFeePaid' in data) || data.lateFeePaid is number) &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 64)) &&
+             (!('collectedBy' in data) || (data.collectedBy is string && data.collectedBy.size() <= 200)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500));
+    }
+
+    function isValidExpense(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 64 &&
+             data.amount is number && data.amount >= 0 &&
+             data.expenseDate is int &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 64)) &&
+             (!('recordedBy' in data) || (data.recordedBy is string && data.recordedBy.size() <= 200));
+    }
+
+    function isValidCashbookEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.entryDate is int &&
+             data.type is string && data.type in ['CASH_IN', 'CASH_OUT'] &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 64 &&
+             data.amount is number && data.amount >= 0 &&
+             (!('debitAccount' in data) || (data.debitAccount is string && data.debitAccount.size() <= 128)) &&
+             (!('creditAccount' in data) || (data.creditAccount is string && data.creditAccount.size() <= 128)) &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 64)) &&
+             (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+             (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 200));
+    }
+
+    // --- USER-SCOPED SUBCOLLECTIONS ---
+    match /users/{userId} {
+
+      match /products/{productId} {
+        allow get, delete: if isOwner(userId) && isValidId(productId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(productId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().uuid == productId &&
+                         incoming().keys().hasAll(['userId', 'uuid', 'name', 'category', 'retailPrice', 'stockQty', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'uuid', 'name', 'category', 'brand', 'modelNumber', 'barcode', 'serialOrImei', 'variations', 'purchasePrice', 'wholesalePrice', 'retailPrice', 'installmentPrice', 'stockQty', 'minStockAlert', 'warrantyMonths', 'supplierName', 'description', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidProduct(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(productId) &&
+                         isValidProduct(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().uuid == existing().uuid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'brand', 'modelNumber', 'barcode', 'serialOrImei', 'variations', 'purchasePrice', 'wholesalePrice', 'retailPrice', 'installmentPrice', 'stockQty', 'minStockAlert', 'warrantyMonths', 'supplierName', 'description', 'clientUpdatedAt', 'updatedAt']);
+      }
+
+      match /customers/{customerId} {
+        allow get, delete: if isOwner(userId) && isValidId(customerId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(customerId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().uuid == customerId &&
+                         incoming().keys().hasAll(['userId', 'uuid', 'name', 'mobile', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'uuid', 'name', 'fatherName', 'cnic', 'mobile', 'whatsapp', 'address', 'city', 'guarantorName', 'guarantorCnic', 'guarantorPhone', 'guarantorAddress', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidCustomer(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(customerId) &&
+                         isValidCustomer(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().uuid == existing().uuid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'fatherName', 'cnic', 'mobile', 'whatsapp', 'address', 'city', 'guarantorName', 'guarantorCnic', 'guarantorPhone', 'guarantorAddress', 'clientUpdatedAt', 'updatedAt']);
+      }
+
+      match /suppliers/{supplierId} {
+        allow get, delete: if isOwner(userId) && isValidId(supplierId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(supplierId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().uuid == supplierId &&
+                         incoming().keys().hasAll(['userId', 'uuid', 'name', 'phone', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'uuid', 'name', 'contactPerson', 'phone', 'email', 'address', 'totalPurchased', 'totalPaid', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidSupplier(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(supplierId) &&
+                         isValidSupplier(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().uuid == existing().uuid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'contactPerson', 'phone', 'email', 'address', 'totalPurchased', 'totalPaid', 'clientUpdatedAt', 'updatedAt']);
+      }
+
+      match /sales/{saleId} {
+        allow get, delete: if isOwner(userId) && isValidId(saleId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(saleId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().uuid == saleId &&
+                         incoming().keys().hasAll(['userId', 'uuid', 'invoiceNumber', 'saleType', 'grandTotal', 'paidAmount', 'saleDate', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'uuid', 'invoiceNumber', 'saleType', 'customerName', 'customerPhone', 'subtotal', 'discountAmount', 'grandTotal', 'paidAmount', 'remainingAmount', 'totalCost', 'profitAmount', 'paymentMethod', 'saleDate', 'cashierName', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidSale(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(saleId) &&
+                         isValidSale(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().uuid == existing().uuid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAmount', 'remainingAmount', 'updatedAt']);
+      }
+
+      match /installment_contracts/{contractId} {
+        allow get, delete: if isOwner(userId) && isValidId(contractId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(contractId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().uuid == contractId &&
+                         incoming().keys().hasAll(['userId', 'uuid', 'invoiceNumber', 'customerName', 'customerPhone', 'productName', 'remainingAmount', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'uuid', 'invoiceNumber', 'customerName', 'customerFatherName', 'customerCnic', 'customerPhone', 'customerAddress', 'guarantorName', 'guarantorCnic', 'guarantorPhone', 'guarantorAddress', 'productName', 'productBrand', 'productModel', 'productSerialOrImei', 'productPurchasePrice', 'cashSalePrice', 'installmentSalePrice', 'specialDiscount', 'downPayment', 'advancePayment', 'remainingAmount', 'totalPaidTowardInstallments', 'numberOfInstallments', 'frequency', 'installmentAmount', 'lateFeePerDay', 'startDate', 'firstDueDate', 'status', 'agreementDate', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidInstallmentContract(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(contractId) &&
+                         isValidInstallmentContract(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().uuid == existing().uuid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['totalPaidTowardInstallments', 'status', 'updatedAt']);
+      }
+
+      match /installment_payments/{paymentId} {
+        allow get, delete: if isOwner(userId) && isValidId(paymentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(paymentId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().uuid == paymentId &&
+                         incoming().keys().hasAll(['userId', 'uuid', 'invoiceNumber', 'receiptNumber', 'amountPaid', 'paymentDate', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'uuid', 'invoiceNumber', 'receiptNumber', 'customerName', 'amountPaid', 'lateFeePaid', 'paymentMethod', 'paymentDate', 'collectedBy', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidInstallmentPayment(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(paymentId) &&
+                         isValidInstallmentPayment(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().uuid == existing().uuid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt']);
+      }
+
+      match /expenses/{expenseId} {
+        allow get, delete: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().uuid == expenseId &&
+                         incoming().keys().hasAll(['userId', 'uuid', 'category', 'amount', 'expenseDate', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'uuid', 'category', 'amount', 'description', 'paymentMethod', 'expenseDate', 'recordedBy', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidExpense(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().uuid == existing().uuid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'description', 'paymentMethod', 'updatedAt']);
+      }
+
+      match /cashbook_entries/{entryId} {
+        allow get, delete: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().uuid == entryId &&
+                         incoming().keys().hasAll(['userId', 'uuid', 'entryDate', 'type', 'category', 'amount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'uuid', 'entryDate', 'type', 'category', 'debitAccount', 'creditAccount', 'amount', 'paymentMethod', 'referenceId', 'description', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidCashbookEntry(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         isValidCashbookEntry(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().uuid == existing().uuid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['description', 'updatedAt']);
+      }
+    }
+  }
+}

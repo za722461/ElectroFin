@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -89,6 +90,7 @@ fun MoreHubScreen(
 fun SettingsScreen(
     settings: BusinessSettings,
     isOnline: Boolean,
+    googleEmail: String,
     pendingSyncCount: Int,
     lastSyncMessage: String,
     activeUser: UserAccountEntity?,
@@ -100,6 +102,8 @@ fun SettingsScreen(
     onSetPrinter: (Int, String, String) -> Unit,
     onSaveSyncConfig: (String, String, Boolean) -> Unit,
     onTriggerSync: () -> Unit,
+    onPullFromCloud: () -> Unit,
+    onSignOutGoogle: () -> Unit,
     onUpdateOwnerPin: (String) -> Unit,
     onLoadSampleCatalog: () -> Unit,
     onExportBackup: (android.net.Uri) -> Unit,
@@ -118,7 +122,7 @@ fun SettingsScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Store & Theme") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Offline Sync") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Cloud Sync") })
             Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Printer") })
             Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Owner PIN") })
             Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text("Audit & Backup") })
@@ -185,29 +189,73 @@ fun SettingsScreen(
                 ) {
                     item {
                         ElevatedCard(shape = MaterialTheme.shapes.medium) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(
+                                        imageVector = if (isOnline) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                        contentDescription = null,
+                                        tint = if (isOnline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Live Cloud Firestore Sync",
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = if (googleEmail.isNotBlank()) "Signed in: $googleEmail" else "Google session active",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                                 Text(
-                                    if (isOnline) "Network: Online" else "Network: Offline",
-                                    fontWeight = FontWeight.Bold
+                                    text = (if (isOnline) "Network: Online" else "Network: Offline") +
+                                        " • Pending Records: $pendingSyncCount",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily)
                                 )
-                                Text("Pending SQLite Records: $pendingSyncCount", style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily))
                                 if (lastSyncMessage.isNotBlank()) {
                                     Text(lastSyncMessage, style = MaterialTheme.typography.bodySmall)
                                 }
-                                Button(onClick = onTriggerSync, modifier = Modifier.fillMaxWidth()) {
-                                    Icon(Icons.Filled.Sync, contentDescription = null)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(onClick = onTriggerSync, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Filled.Sync, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Sync Now")
+                                    }
+                                    FilledTonalButton(onClick = onPullFromCloud, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Filled.CloudDownload, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Restore Cloud")
+                                    }
+                                }
+                                OutlinedButton(onClick = onSignOutGoogle, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Sync Pending Queue Now")
+                                    Text("Sign Out Google Account")
                                 }
                             }
                         }
                     }
                     item {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Auto-Sync Live When Online")
+                            Switch(checked = autoSync, onCheckedChange = {
+                                autoSync = it
+                                onSaveSyncConfig(serverUrl, authToken, it)
+                            })
+                        }
+                    }
+                    item {
+                        HorizontalDivider()
+                        Text("Advanced: Optional Custom REST Endpoint", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    item {
                         OutlinedTextField(
                             value = serverUrl,
                             onValueChange = { serverUrl = it },
-                            label = { Text("REST Sync Server Base URL (Optional)") },
-                            placeholder = { Text("https://api.yourstore.com") },
+                            label = { Text("Custom REST Base URL (Optional)") },
+                            placeholder = { Text("Leave blank to use Live Cloud Firestore") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -222,12 +270,8 @@ fun SettingsScreen(
                         )
                     }
                     item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Auto-Sync When Online")
-                            Switch(checked = autoSync, onCheckedChange = { autoSync = it })
-                        }
-                        Button(onClick = { onSaveSyncConfig(serverUrl, authToken, autoSync) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Save Sync Settings")
+                        OutlinedButton(onClick = { onSaveSyncConfig(serverUrl, authToken, autoSync) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Save Advanced Sync Settings")
                         }
                     }
                     item { Text("Sync History", style = MaterialTheme.typography.titleMedium) }

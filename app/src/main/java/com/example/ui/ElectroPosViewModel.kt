@@ -62,6 +62,8 @@ data class ChartBarPoint(
 data class PosMainState(
     val settings: BusinessSettings = BusinessSettings(),
     val isOnline: Boolean = true,
+    val firebaseUid: String = "",
+    val googleEmail: String = "",
     val pendingSyncCount: Int = 0,
     val lastSyncMessage: String = "",
     val activeUser: UserAccountEntity? = null,
@@ -91,7 +93,9 @@ class ElectroPosViewModel(
     private val repo: PosRepository,
     private val prefs: AppPreferences,
     private val connectivity: ConnectivityObserver,
-    private val syncManager: SyncManager
+    private val syncManager: SyncManager,
+    private val firebaseUid: String = "",
+    private val googleEmail: String = ""
 ) : ViewModel() {
 
     private val _cart = MutableStateFlow<List<CartItem>>(emptyList())
@@ -163,6 +167,8 @@ class ElectroPosViewModel(
         PosMainState(
             settings = core.settings,
             isOnline = core.online,
+            firebaseUid = firebaseUid,
+            googleEmail = googleEmail,
             pendingSyncCount = core.pending,
             lastSyncMessage = core.syncMsg,
             activeUser = activeUser,
@@ -194,21 +200,34 @@ class ElectroPosViewModel(
     init {
         viewModelScope.launch {
             db.ensureDefaultUsersSeeded()
-            refreshPendingSyncCount()
+            val localEmpty = db.productDao().getAllOnce().isEmpty() && db.saleDao().getAllSalesOnce().isEmpty()
+            if (localEmpty && firebaseUid.isNotBlank() && connectivity.isOnline.value) {
+                syncManager.pullFromCloudFirestore(firebaseUid)
+            }
+            refreshPendingSyncCount(autoSync = true)
         }
         viewModelScope.launch {
             connectivity.isOnline.collect { online ->
                 val settings = uiState.value.settings
-                if (online && settings.autoSyncEnabled && settings.syncServerUrl.isNotBlank()) {
+                if (online && settings.autoSyncEnabled && (firebaseUid.isNotBlank() || settings.syncServerUrl.isNotBlank())) {
                     triggerSync(silent = true)
                 }
             }
         }
     }
 
-    private fun refreshPendingSyncCount() {
+    private fun refreshPendingSyncCount(autoSync: Boolean = false) {
         viewModelScope.launch {
             _pendingCount.value = syncManager.countPendingItems()
+            val settings = uiState.value.settings
+            if (autoSync &&
+                _pendingCount.value > 0 &&
+                uiState.value.isOnline &&
+                settings.autoSyncEnabled &&
+                (firebaseUid.isNotBlank() || settings.syncServerUrl.isNotBlank())
+            ) {
+                triggerSync(silent = true)
+            }
         }
     }
 
@@ -347,7 +366,7 @@ class ElectroPosViewModel(
             ).onSuccess { pair ->
                 _cart.value = emptyList()
                 _lastCashSaleReceipt.value = pair
-                refreshPendingSyncCount()
+                refreshPendingSyncCount(autoSync = true)
                 emitMessage("Cash sale ${pair.first.invoiceNumber} completed!")
             }.onFailure {
                 emitMessage(it.message ?: "Failed to complete cash sale")
@@ -373,7 +392,7 @@ class ElectroPosViewModel(
             repo.createInstallmentSale(input, actor).onSuccess { pair ->
                 _cart.value = _cart.value.filterNot { it.product.id == input.product.id }
                 _lastInstallmentAgreement.value = pair
-                refreshPendingSyncCount()
+                refreshPendingSyncCount(autoSync = true)
                 emitMessage("Installment agreement ${pair.first.invoiceNumber} created!")
                 onSuccess()
             }.onFailure {
@@ -409,7 +428,7 @@ class ElectroPosViewModel(
                         totalPaidTowardInstallments = contract.totalPaidTowardInstallments + amountPaid
                     )
                     _lastInstallmentReceipt.value = updatedContract to payment
-                    refreshPendingSyncCount()
+                    refreshPendingSyncCount(autoSync = true)
                     emitMessage("Installment receipt ${payment.receiptNumber} recorded!")
                 }
                 .onFailure { emitMessage(it.message ?: "Payment failed") }
@@ -427,7 +446,7 @@ class ElectroPosViewModel(
         }
         viewModelScope.launch {
             repo.saveProduct(product, actor).onSuccess {
-                refreshPendingSyncCount()
+                refreshPendingSyncCount(autoSync = true)
                 emitMessage("Product saved: ${product.name}")
                 onSaved()
             }.onFailure { emitMessage(it.message ?: "Failed to save product") }
@@ -455,7 +474,7 @@ class ElectroPosViewModel(
         }
         viewModelScope.launch {
             repo.adjustStock(product, delta, type, reason, actor).onSuccess {
-                refreshPendingSyncCount()
+                refreshPendingSyncCount(autoSync = true)
                 emitMessage("Stock updated for ${product.name}")
             }.onFailure { emitMessage(it.message ?: "Stock adjustment failed") }
         }
@@ -464,7 +483,7 @@ class ElectroPosViewModel(
     fun saveCustomer(customer: CustomerEntity, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             repo.saveCustomer(customer, uiState.value.activeUser).onSuccess {
-                refreshPendingSyncCount()
+                refreshPendingSyncCount(autoSync = true)
                 emitMessage("Customer saved: ${customer.name}")
                 onSaved()
             }.onFailure { emitMessage(it.message ?: "Failed to save customer") }
@@ -474,7 +493,7 @@ class ElectroPosViewModel(
     fun saveSupplier(supplier: SupplierEntity, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             repo.saveSupplier(supplier, uiState.value.activeUser).onSuccess {
-                refreshPendingSyncCount()
+                refreshPendingSyncCount(autoSync = true)
                 emitMessage("Supplier saved: ${supplier.name}")
                 onSaved()
             }.onFailure { emitMessage(it.message ?: "Failed to save supplier") }
@@ -493,7 +512,7 @@ class ElectroPosViewModel(
         viewModelScope.launch {
             repo.recordPurchase(supplier, invoiceNumber, items, paidAmount, paymentMethod, notes, uiState.value.activeUser)
                 .onSuccess {
-                    refreshPendingSyncCount()
+                    refreshPendingSyncCount(autoSync = true)
                     emitMessage("Purchase recorded & stock updated!")
                     onSaved()
                 }.onFailure { emitMessage(it.message ?: "Purchase failed") }
@@ -504,7 +523,7 @@ class ElectroPosViewModel(
         viewModelScope.launch {
             repo.recordSupplierPayment(supplier, amount, method, reference, uiState.value.activeUser)
                 .onSuccess {
-                    refreshPendingSyncCount()
+                    refreshPendingSyncCount(autoSync = true)
                     emitMessage("Supplier payment recorded.")
                 }.onFailure { emitMessage(it.message ?: "Failed") }
         }
@@ -519,7 +538,7 @@ class ElectroPosViewModel(
         viewModelScope.launch {
             repo.recordExpense(category, amount, description, method, System.currentTimeMillis(), actor)
                 .onSuccess {
-                    refreshPendingSyncCount()
+                    refreshPendingSyncCount(autoSync = true)
                     emitMessage("Expense recorded in P&L and Cashbook.")
                 }.onFailure { emitMessage(it.message ?: "Failed") }
         }
@@ -529,7 +548,7 @@ class ElectroPosViewModel(
         viewModelScope.launch {
             repo.recordCashbookManual(type, category, amount, method, desc, uiState.value.activeUser)
                 .onSuccess {
-                    refreshPendingSyncCount()
+                    refreshPendingSyncCount(autoSync = true)
                     emitMessage("Cashbook ledger updated.")
                 }.onFailure { emitMessage(it.message ?: "Failed") }
         }
@@ -550,7 +569,7 @@ class ElectroPosViewModel(
                 product, invoiceNumber, customerName, claimType, condition, quantity, refundAmount, notes,
                 uiState.value.activeUser
             ).onSuccess {
-                refreshPendingSyncCount()
+                refreshPendingSyncCount(autoSync = true)
                 emitMessage("${claimType.label} logged.")
             }.onFailure { emitMessage(it.message ?: "Failed") }
         }
@@ -612,10 +631,35 @@ class ElectroPosViewModel(
         }
     }
 
+    fun pullFromCloud() {
+        if (firebaseUid.isBlank()) {
+            emitMessage("Sign in with Google to restore cloud data.")
+            return
+        }
+        viewModelScope.launch {
+            syncManager.pullFromCloudFirestore(firebaseUid)
+                .onSuccess { restored ->
+                    refreshPendingSyncCount()
+                    val msg = if (restored > 0) {
+                        "Restored $restored records from Cloud Firestore."
+                    } else {
+                        "Local data is already up to date with Cloud Firestore."
+                    }
+                    _syncMessage.value = msg
+                    emitMessage(msg)
+                }
+                .onFailure {
+                    val msg = it.localizedMessage ?: "Cloud restore failed."
+                    _syncMessage.value = msg
+                    emitMessage(msg)
+                }
+        }
+    }
+
     fun loadSampleCatalog() {
         viewModelScope.launch {
             repo.loadSampleElectronicsCatalog(uiState.value.activeUser).onSuccess { count ->
-                refreshPendingSyncCount()
+                refreshPendingSyncCount(autoSync = true)
                 if (count > 0) emitMessage("Loaded $count electronics products & opening register float.")
                 else emitMessage("Catalog already has products.")
             }
@@ -634,7 +678,7 @@ class ElectroPosViewModel(
         viewModelScope.launch {
             BackupRestoreManager.importBackupFromUri(context, db, uri)
                 .onSuccess { count ->
-                    refreshPendingSyncCount()
+                    refreshPendingSyncCount(autoSync = true)
                     emitMessage("Restored $count records from backup.")
                 }.onFailure { emitMessage("Restore failed: ${it.message}") }
         }
@@ -741,7 +785,11 @@ class ElectroPosViewModel(
         val logs: List<AuditLogEntity>
     )
 
-    class Factory(private val app: com.example.ElectroPosApp) : ViewModelProvider.Factory {
+    class Factory(
+        private val app: com.example.ElectroPosApp,
+        private val firebaseUid: String = "",
+        private val googleEmail: String = ""
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return ElectroPosViewModel(
@@ -749,7 +797,9 @@ class ElectroPosViewModel(
                 app.repository,
                 app.preferences,
                 app.connectivityObserver,
-                app.syncManager
+                app.syncManager,
+                firebaseUid,
+                googleEmail
             ) as T
         }
     }

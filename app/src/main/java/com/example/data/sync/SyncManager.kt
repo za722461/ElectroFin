@@ -1,9 +1,18 @@
 package com.example.data.sync
 
-import com.example.data.local.ElectroPosDatabase
-import com.example.data.local.SyncHistoryEntity
+import com.example.data.local.*
+import com.example.data.remote.OperationType
+import com.example.data.remote.handleFirestoreError
 import com.example.util.SecurityUtils
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -19,7 +28,11 @@ data class SyncSummary(
     val statusMessage: String
 )
 
-class SyncManager(private val db: ElectroPosDatabase) {
+class SyncManager(
+    private val db: ElectroPosDatabase,
+    private val firestore: FirebaseFirestore? = null
+) {
+    private val syncMutex = Mutex()
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -40,51 +53,768 @@ class SyncManager(private val db: ElectroPosDatabase) {
         isOnline: Boolean,
         serverUrl: String,
         authToken: String
-    ): SyncSummary = withContext(Dispatchers.IO) {
-        val products = db.productDao().getPendingSync()
-        val customers = db.customerDao().getPendingSync()
-        val suppliers = db.supplierDao().getPendingSync()
-        val sales = db.saleDao().getPendingSync()
-        val contracts = db.installmentDao().getPendingContracts()
-        val payments = db.installmentDao().getPendingPayments()
-        val expenses = db.accountingDao().getPendingExpenses()
-        val cashbook = db.accountingDao().getPendingCashbook()
+    ): SyncSummary = syncMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val products = db.productDao().getPendingSync()
+            val customers = db.customerDao().getPendingSync()
+            val suppliers = db.supplierDao().getPendingSync()
+            val sales = db.saleDao().getPendingSync()
+            val contracts = db.installmentDao().getPendingContracts()
+            val payments = db.installmentDao().getPendingPayments()
+            val expenses = db.accountingDao().getPendingExpenses()
+            val cashbook = db.accountingDao().getPendingCashbook()
 
-        val totalPending = products.size + customers.size + suppliers.size + sales.size +
-            contracts.size + payments.size + expenses.size + cashbook.size
+            val totalPending = products.size + customers.size + suppliers.size + sales.size +
+                contracts.size + payments.size + expenses.size + cashbook.size
 
-        if (totalPending == 0) {
-            return@withContext SyncSummary(0, 0, "All local SQLite records are already synchronized.")
-        }
+            if (totalPending == 0) {
+                return@withContext SyncSummary(0, 0, "All records synced live with Cloud Firestore.")
+            }
 
-        if (!isOnline) {
-            db.securityAdminDao().insertSyncHistory(
-                SyncHistoryEntity(
-                    itemsSynced = 0,
-                    status = "OFFLINE_QUEUED",
-                    endpoint = serverUrl.ifBlank { "Local SQLite Queue" },
-                    message = "Offline: $totalPending transactions queued safely in SQLite."
+            if (!isOnline) {
+                db.securityAdminDao().insertSyncHistory(
+                    SyncHistoryEntity(
+                        itemsSynced = 0,
+                        status = "OFFLINE_QUEUED",
+                        endpoint = if (firestore != null) "Cloud Firestore" else serverUrl.ifBlank { "Local SQLite Queue" },
+                        message = "Offline: $totalPending transactions queued safely in SQLite."
+                    )
                 )
-            )
-            return@withContext SyncSummary(totalPending, 0, "Offline — $totalPending items safely queued in SQLite.")
-        }
+                return@withContext SyncSummary(totalPending, 0, "Offline — $totalPending items queued safely in SQLite.")
+            }
 
-        if (serverUrl.isBlank()) {
-            db.securityAdminDao().insertSyncHistory(
-                SyncHistoryEntity(
-                    itemsSynced = 0,
-                    status = "PENDING_ENDPOINT",
-                    endpoint = "Not Configured",
-                    message = "$totalPending items queued locally. Configure REST Sync Server URL in Settings to push to MySQL/Cloud."
+            // Primary Cloud Path: Live Firebase Firestore
+            if (firestore != null) {
+                val uid = try {
+                    Firebase.auth.currentUser?.uid
+                } catch (_: Exception) {
+                    null
+                }
+                if (uid.isNullOrBlank()) {
+                    return@withContext SyncSummary(
+                        totalPending,
+                        0,
+                        "Sign in with Google to sync $totalPending pending records to Cloud Firestore."
+                    )
+                }
+                return@withContext syncToFirestoreInternal(
+                    uid = uid,
+                    firestore = firestore,
+                    products = products,
+                    customers = customers,
+                    suppliers = suppliers,
+                    sales = sales,
+                    contracts = contracts,
+                    payments = payments,
+                    expenses = expenses,
+                    cashbook = cashbook
                 )
-            )
-            return@withContext SyncSummary(
-                totalPending,
-                0,
-                "Saved locally ($totalPending pending). Configure REST Sync URL in Settings to push online."
+            }
+
+            // Secondary Optional Custom REST Endpoint Fallback
+            if (serverUrl.isBlank()) {
+                return@withContext SyncSummary(
+                    totalPending,
+                    0,
+                    "Saved locally ($totalPending pending)."
+                )
+            }
+
+            syncToRestServer(
+                serverUrl = serverUrl,
+                authToken = authToken,
+                products = products,
+                customers = customers,
+                suppliers = suppliers,
+                sales = sales,
+                contracts = contracts,
+                payments = payments,
+                expenses = expenses,
+                cashbook = cashbook,
+                totalPending = totalPending
             )
         }
+    }
 
+    private suspend fun syncToFirestoreInternal(
+        uid: String,
+        firestore: FirebaseFirestore,
+        products: List<ProductEntity>,
+        customers: List<CustomerEntity>,
+        suppliers: List<SupplierEntity>,
+        sales: List<SaleEntity>,
+        contracts: List<InstallmentContractEntity>,
+        payments: List<InstallmentPaymentEntity>,
+        expenses: List<ExpenseEntity>,
+        cashbook: List<CashbookEntryEntity>
+    ): SyncSummary {
+        var syncedCount = 0
+        var lastError: String? = null
+        val userDoc = firestore.collection("users").document(uid)
+
+        suspend fun <T> pushBatch(
+            collection: String,
+            items: List<T>,
+            uuidSelector: (T) -> String,
+            buildUpdate: (T) -> Map<String, Any>,
+            buildCreate: (T) -> Map<String, Any>,
+            markDaoSynced: suspend (List<String>) -> Unit
+        ) {
+            if (items.isEmpty()) return
+            val succeededUuids = mutableListOf<String>()
+            for (item in items) {
+                val docId = sanitizeDocId(uuidSelector(item))
+                val docRef = userDoc.collection(collection).document(docId)
+                try {
+                    val existingSnap = docRef.get().await()
+                    if (!existingSnap.exists()) {
+                        docRef.set(buildCreate(item)).await()
+                    } else {
+                        docRef.update(buildUpdate(item)).await()
+                    }
+                    succeededUuids.add(uuidSelector(item))
+                    syncedCount++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    handleFirestoreError(e, OperationType.WRITE, docRef.path)
+                    lastError = e.localizedMessage ?: "Firestore sync error"
+                }
+            }
+            if (succeededUuids.isNotEmpty()) {
+                markDaoSynced(succeededUuids)
+            }
+        }
+
+        pushBatch(
+            collection = "products",
+            items = products,
+            uuidSelector = { it.uuid },
+            buildUpdate = { p ->
+                mapOf(
+                    "name" to p.name.ifBlank { "Item" }.take(200),
+                    "category" to p.category.name.take(64),
+                    "brand" to p.brand.take(200),
+                    "modelNumber" to p.modelNumber.take(200),
+                    "barcode" to p.barcode.take(200),
+                    "serialOrImei" to p.serialOrImei.take(500),
+                    "variations" to p.variations.take(500),
+                    "purchasePrice" to p.purchasePrice.coerceAtLeast(0.0),
+                    "wholesalePrice" to p.wholesalePrice.coerceAtLeast(0.0),
+                    "retailPrice" to p.retailPrice.coerceAtLeast(0.0),
+                    "installmentPrice" to p.installmentPrice.coerceAtLeast(0.0),
+                    "stockQty" to p.stockQty,
+                    "minStockAlert" to p.minStockAlert,
+                    "warrantyMonths" to p.warrantyMonths,
+                    "supplierName" to p.supplierName.take(200),
+                    "description" to p.description.take(1000),
+                    "clientUpdatedAt" to p.updatedAt,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { p ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(p.uuid),
+                    "name" to p.name.ifBlank { "Item" }.take(200),
+                    "category" to p.category.name.take(64),
+                    "brand" to p.brand.take(200),
+                    "modelNumber" to p.modelNumber.take(200),
+                    "barcode" to p.barcode.take(200),
+                    "serialOrImei" to p.serialOrImei.take(500),
+                    "variations" to p.variations.take(500),
+                    "purchasePrice" to p.purchasePrice.coerceAtLeast(0.0),
+                    "wholesalePrice" to p.wholesalePrice.coerceAtLeast(0.0),
+                    "retailPrice" to p.retailPrice.coerceAtLeast(0.0),
+                    "installmentPrice" to p.installmentPrice.coerceAtLeast(0.0),
+                    "stockQty" to p.stockQty,
+                    "minStockAlert" to p.minStockAlert,
+                    "warrantyMonths" to p.warrantyMonths,
+                    "supplierName" to p.supplierName.take(200),
+                    "description" to p.description.take(1000),
+                    "clientUpdatedAt" to p.updatedAt,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.productDao().markSynced(it) }
+        )
+
+        pushBatch(
+            collection = "customers",
+            items = customers,
+            uuidSelector = { it.uuid },
+            buildUpdate = { c ->
+                mapOf(
+                    "name" to c.name.ifBlank { "Customer" }.take(200),
+                    "fatherName" to c.fatherName.take(200),
+                    "cnic" to c.cnic.take(64),
+                    "mobile" to c.mobile.ifBlank { "N/A" }.take(64),
+                    "whatsapp" to c.whatsapp.take(64),
+                    "address" to c.address.take(500),
+                    "city" to c.city.take(128),
+                    "guarantorName" to c.guarantorName.take(200),
+                    "guarantorCnic" to c.guarantorCnic.take(64),
+                    "guarantorPhone" to c.guarantorPhone.take(64),
+                    "guarantorAddress" to c.guarantorAddress.take(500),
+                    "clientUpdatedAt" to c.updatedAt,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { c ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(c.uuid),
+                    "name" to c.name.ifBlank { "Customer" }.take(200),
+                    "fatherName" to c.fatherName.take(200),
+                    "cnic" to c.cnic.take(64),
+                    "mobile" to c.mobile.ifBlank { "N/A" }.take(64),
+                    "whatsapp" to c.whatsapp.take(64),
+                    "address" to c.address.take(500),
+                    "city" to c.city.take(128),
+                    "guarantorName" to c.guarantorName.take(200),
+                    "guarantorCnic" to c.guarantorCnic.take(64),
+                    "guarantorPhone" to c.guarantorPhone.take(64),
+                    "guarantorAddress" to c.guarantorAddress.take(500),
+                    "clientUpdatedAt" to c.updatedAt,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.customerDao().markSynced(it) }
+        )
+
+        pushBatch(
+            collection = "suppliers",
+            items = suppliers,
+            uuidSelector = { it.uuid },
+            buildUpdate = { s ->
+                mapOf(
+                    "name" to s.name.ifBlank { "Supplier" }.take(200),
+                    "contactPerson" to s.contactPerson.take(200),
+                    "phone" to s.phone.ifBlank { "N/A" }.take(64),
+                    "email" to s.email.take(200),
+                    "address" to s.address.take(500),
+                    "totalPurchased" to s.totalPurchased.coerceAtLeast(0.0),
+                    "totalPaid" to s.totalPaid.coerceAtLeast(0.0),
+                    "clientUpdatedAt" to s.updatedAt,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { s ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(s.uuid),
+                    "name" to s.name.ifBlank { "Supplier" }.take(200),
+                    "contactPerson" to s.contactPerson.take(200),
+                    "phone" to s.phone.ifBlank { "N/A" }.take(64),
+                    "email" to s.email.take(200),
+                    "address" to s.address.take(500),
+                    "totalPurchased" to s.totalPurchased.coerceAtLeast(0.0),
+                    "totalPaid" to s.totalPaid.coerceAtLeast(0.0),
+                    "clientUpdatedAt" to s.updatedAt,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.supplierDao().markSynced(it) }
+        )
+
+        pushBatch(
+            collection = "sales",
+            items = sales,
+            uuidSelector = { it.uuid },
+            buildUpdate = { s ->
+                mapOf(
+                    "status" to s.status.ifBlank { "COMPLETED" }.take(64),
+                    "paidAmount" to s.paidAmount.coerceAtLeast(0.0),
+                    "remainingAmount" to s.remainingAmount,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { s ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(s.uuid),
+                    "invoiceNumber" to s.invoiceNumber.ifBlank { "INV" }.take(128),
+                    "saleType" to s.saleType.name,
+                    "customerName" to s.customerName.take(200),
+                    "customerPhone" to s.customerPhone.take(64),
+                    "subtotal" to s.subtotal,
+                    "discountAmount" to s.discountAmount,
+                    "grandTotal" to s.grandTotal.coerceAtLeast(0.0),
+                    "paidAmount" to s.paidAmount.coerceAtLeast(0.0),
+                    "remainingAmount" to s.remainingAmount,
+                    "totalCost" to s.totalCost,
+                    "profitAmount" to s.profitAmount,
+                    "paymentMethod" to s.paymentMethod.name.take(64),
+                    "saleDate" to s.saleDate,
+                    "cashierName" to s.cashierName.take(200),
+                    "status" to s.status.ifBlank { "COMPLETED" }.take(64),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.saleDao().markSynced(it) }
+        )
+
+        pushBatch(
+            collection = "installment_contracts",
+            items = contracts,
+            uuidSelector = { it.uuid },
+            buildUpdate = { c ->
+                mapOf(
+                    "totalPaidTowardInstallments" to c.totalPaidTowardInstallments,
+                    "status" to c.status.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { c ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(c.uuid),
+                    "invoiceNumber" to c.invoiceNumber.ifBlank { "EMI" }.take(128),
+                    "customerName" to c.customerName.ifBlank { "Customer" }.take(200),
+                    "customerFatherName" to c.customerFatherName.take(200),
+                    "customerCnic" to c.customerCnic.take(64),
+                    "customerPhone" to c.customerPhone.ifBlank { "N/A" }.take(64),
+                    "customerAddress" to c.customerAddress.take(500),
+                    "guarantorName" to c.guarantorName.take(200),
+                    "guarantorCnic" to c.guarantorCnic.take(64),
+                    "guarantorPhone" to c.guarantorPhone.take(64),
+                    "guarantorAddress" to c.guarantorAddress.take(500),
+                    "productName" to c.productName.ifBlank { "Product" }.take(200),
+                    "productBrand" to c.productBrand.take(200),
+                    "productModel" to c.productModel.take(200),
+                    "productSerialOrImei" to c.productSerialOrImei.take(500),
+                    "productPurchasePrice" to c.productPurchasePrice,
+                    "cashSalePrice" to c.cashSalePrice,
+                    "installmentSalePrice" to c.installmentSalePrice,
+                    "specialDiscount" to c.specialDiscount,
+                    "downPayment" to c.downPayment,
+                    "advancePayment" to c.advancePayment,
+                    "remainingAmount" to c.remainingAmount.coerceAtLeast(0.0),
+                    "totalPaidTowardInstallments" to c.totalPaidTowardInstallments,
+                    "numberOfInstallments" to c.numberOfInstallments,
+                    "frequency" to c.frequency.name.take(64),
+                    "installmentAmount" to c.installmentAmount,
+                    "lateFeePerDay" to c.lateFeePerDay,
+                    "startDate" to c.startDate,
+                    "firstDueDate" to c.firstDueDate,
+                    "status" to c.status.name,
+                    "agreementDate" to c.agreementDate,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.installmentDao().markContractsSynced(it) }
+        )
+
+        pushBatch(
+            collection = "installment_payments",
+            items = payments,
+            uuidSelector = { it.uuid },
+            buildUpdate = { p ->
+                mapOf(
+                    "notes" to p.notes.take(500),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { p ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(p.uuid),
+                    "invoiceNumber" to p.invoiceNumber.ifBlank { "EMI" }.take(128),
+                    "receiptNumber" to p.receiptNumber.ifBlank { "RCP" }.take(128),
+                    "customerName" to p.customerName.take(200),
+                    "amountPaid" to p.amountPaid.coerceAtLeast(0.0),
+                    "lateFeePaid" to p.lateFeePaid,
+                    "paymentMethod" to p.paymentMethod.name.take(64),
+                    "paymentDate" to p.paymentDate,
+                    "collectedBy" to p.collectedBy.take(200),
+                    "notes" to p.notes.take(500),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.installmentDao().markPaymentsSynced(it) }
+        )
+
+        pushBatch(
+            collection = "expenses",
+            items = expenses,
+            uuidSelector = { it.uuid },
+            buildUpdate = { e ->
+                mapOf(
+                    "category" to e.category.name.take(64),
+                    "amount" to e.amount.coerceAtLeast(0.0),
+                    "description" to e.description.take(500),
+                    "paymentMethod" to e.paymentMethod.name.take(64),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { e ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(e.uuid),
+                    "category" to e.category.name.take(64),
+                    "amount" to e.amount.coerceAtLeast(0.0),
+                    "description" to e.description.take(500),
+                    "paymentMethod" to e.paymentMethod.name.take(64),
+                    "expenseDate" to e.expenseDate,
+                    "recordedBy" to e.recordedBy.take(200),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.accountingDao().markExpensesSynced(it) }
+        )
+
+        pushBatch(
+            collection = "cashbook_entries",
+            items = cashbook,
+            uuidSelector = { it.uuid },
+            buildUpdate = { c ->
+                mapOf(
+                    "description" to c.description.take(500),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { c ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(c.uuid),
+                    "entryDate" to c.entryDate,
+                    "type" to c.type.name,
+                    "category" to c.category.name.take(64),
+                    "debitAccount" to c.debitAccount.take(128),
+                    "creditAccount" to c.creditAccount.take(128),
+                    "amount" to c.amount.coerceAtLeast(0.0),
+                    "paymentMethod" to c.paymentMethod.name.take(64),
+                    "referenceId" to c.referenceId.take(128),
+                    "description" to c.description.take(500),
+                    "createdBy" to c.createdBy.take(200),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.accountingDao().markCashbookSynced(it) }
+        )
+
+        val remainingPending = countPendingItems()
+        val status = when {
+            remainingPending == 0 -> "SUCCESS"
+            syncedCount > 0 -> "PARTIAL"
+            else -> "FAILED"
+        }
+        val msg = when {
+            remainingPending == 0 -> "Live synced $syncedCount records to Cloud Firestore."
+            lastError != null -> "Synced $syncedCount items; $remainingPending pending ($lastError)."
+            else -> "Synced $syncedCount items; $remainingPending pending."
+        }
+        db.securityAdminDao().insertSyncHistory(
+            SyncHistoryEntity(
+                itemsSynced = syncedCount,
+                status = status,
+                endpoint = "Cloud Firestore (Live)",
+                message = msg
+            )
+        )
+        return SyncSummary(remainingPending, syncedCount, msg)
+    }
+
+    suspend fun pullFromCloudFirestore(uid: String): Result<Int> = syncMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val fs = firestore ?: return@withContext Result.failure(IllegalStateException("Firestore unavailable"))
+            if (uid.isBlank()) return@withContext Result.failure(IllegalStateException("Google Sign-In required"))
+            val userDoc = fs.collection("users").document(uid)
+            var restored = 0
+
+            try {
+                // 1. Products
+                val prodSnap = userDoc.collection("products").get().await()
+                for (doc in prodSnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.productDao().getByUuid(uuid) == null) {
+                        db.productDao().insert(
+                            ProductEntity(
+                                uuid = uuid,
+                                name = (data["name"] as? String) ?: "Item",
+                                category = enumValues<ProductCategory>().firstOrNull { it.name == (data["category"] as? String) }
+                                    ?: ProductCategory.OTHER,
+                                brand = (data["brand"] as? String) ?: "",
+                                modelNumber = (data["modelNumber"] as? String) ?: "",
+                                barcode = (data["barcode"] as? String) ?: "",
+                                serialOrImei = (data["serialOrImei"] as? String) ?: "",
+                                variations = (data["variations"] as? String) ?: "",
+                                purchasePrice = (data["purchasePrice"] as? Number)?.toDouble() ?: 0.0,
+                                wholesalePrice = (data["wholesalePrice"] as? Number)?.toDouble() ?: 0.0,
+                                retailPrice = (data["retailPrice"] as? Number)?.toDouble() ?: 0.0,
+                                installmentPrice = (data["installmentPrice"] as? Number)?.toDouble() ?: 0.0,
+                                stockQty = (data["stockQty"] as? Number)?.toInt() ?: 0,
+                                minStockAlert = (data["minStockAlert"] as? Number)?.toInt() ?: 3,
+                                warrantyMonths = (data["warrantyMonths"] as? Number)?.toInt() ?: 12,
+                                supplierName = (data["supplierName"] as? String) ?: "",
+                                description = (data["description"] as? String) ?: "",
+                                syncStatus = SyncStatus.SYNCED,
+                                updatedAt = (data["clientUpdatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                // 2. Customers
+                val custSnap = userDoc.collection("customers").get().await()
+                for (doc in custSnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.customerDao().getByUuid(uuid) == null) {
+                        db.customerDao().insert(
+                            CustomerEntity(
+                                uuid = uuid,
+                                name = (data["name"] as? String) ?: "Customer",
+                                fatherName = (data["fatherName"] as? String) ?: "",
+                                cnic = (data["cnic"] as? String) ?: "",
+                                mobile = (data["mobile"] as? String) ?: "",
+                                whatsapp = (data["whatsapp"] as? String) ?: "",
+                                address = (data["address"] as? String) ?: "",
+                                city = (data["city"] as? String) ?: "",
+                                guarantorName = (data["guarantorName"] as? String) ?: "",
+                                guarantorCnic = (data["guarantorCnic"] as? String) ?: "",
+                                guarantorPhone = (data["guarantorPhone"] as? String) ?: "",
+                                guarantorAddress = (data["guarantorAddress"] as? String) ?: "",
+                                syncStatus = SyncStatus.SYNCED,
+                                updatedAt = (data["clientUpdatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                // 3. Suppliers
+                val supSnap = userDoc.collection("suppliers").get().await()
+                for (doc in supSnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.supplierDao().getByUuid(uuid) == null) {
+                        db.supplierDao().insert(
+                            SupplierEntity(
+                                uuid = uuid,
+                                name = (data["name"] as? String) ?: "Supplier",
+                                contactPerson = (data["contactPerson"] as? String) ?: "",
+                                phone = (data["phone"] as? String) ?: "",
+                                email = (data["email"] as? String) ?: "",
+                                address = (data["address"] as? String) ?: "",
+                                totalPurchased = (data["totalPurchased"] as? Number)?.toDouble() ?: 0.0,
+                                totalPaid = (data["totalPaid"] as? Number)?.toDouble() ?: 0.0,
+                                syncStatus = SyncStatus.SYNCED,
+                                updatedAt = (data["clientUpdatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                // 4. Sales
+                val salesSnap = userDoc.collection("sales").get().await()
+                for (doc in salesSnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.saleDao().getSaleByUuid(uuid) == null) {
+                        db.saleDao().insertSale(
+                            SaleEntity(
+                                uuid = uuid,
+                                invoiceNumber = (data["invoiceNumber"] as? String) ?: "INV-$uuid",
+                                saleType = enumValues<SaleType>().firstOrNull { it.name == (data["saleType"] as? String) }
+                                    ?: SaleType.CASH,
+                                customerName = (data["customerName"] as? String) ?: "Customer",
+                                customerPhone = (data["customerPhone"] as? String) ?: "",
+                                subtotal = (data["subtotal"] as? Number)?.toDouble() ?: 0.0,
+                                discountAmount = (data["discountAmount"] as? Number)?.toDouble() ?: 0.0,
+                                grandTotal = (data["grandTotal"] as? Number)?.toDouble() ?: 0.0,
+                                paidAmount = (data["paidAmount"] as? Number)?.toDouble() ?: 0.0,
+                                remainingAmount = (data["remainingAmount"] as? Number)?.toDouble() ?: 0.0,
+                                totalCost = (data["totalCost"] as? Number)?.toDouble() ?: 0.0,
+                                profitAmount = (data["profitAmount"] as? Number)?.toDouble() ?: 0.0,
+                                paymentMethod = enumValues<PaymentMethod>().firstOrNull { it.name == (data["paymentMethod"] as? String) }
+                                    ?: PaymentMethod.CASH,
+                                saleDate = (data["saleDate"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                cashierName = (data["cashierName"] as? String) ?: "Shop Owner",
+                                status = (data["status"] as? String) ?: "COMPLETED",
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                // 5. Expenses
+                val expSnap = userDoc.collection("expenses").get().await()
+                for (doc in expSnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.accountingDao().getExpenseByUuid(uuid) == null) {
+                        db.accountingDao().insertExpense(
+                            ExpenseEntity(
+                                uuid = uuid,
+                                category = enumValues<ExpenseCategory>().firstOrNull { it.name == (data["category"] as? String) }
+                                    ?: ExpenseCategory.OTHER,
+                                amount = (data["amount"] as? Number)?.toDouble() ?: 0.0,
+                                description = (data["description"] as? String) ?: "",
+                                paymentMethod = enumValues<PaymentMethod>().firstOrNull { it.name == (data["paymentMethod"] as? String) }
+                                    ?: PaymentMethod.CASH,
+                                expenseDate = (data["expenseDate"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                recordedBy = (data["recordedBy"] as? String) ?: "Shop Owner",
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                // 6. Cashbook
+                val cbSnap = userDoc.collection("cashbook_entries").get().await()
+                for (doc in cbSnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.accountingDao().getCashbookByUuid(uuid) == null) {
+                        db.accountingDao().insertCashbook(
+                            CashbookEntryEntity(
+                                uuid = uuid,
+                                entryDate = (data["entryDate"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                type = enumValues<CashbookType>().firstOrNull { it.name == (data["type"] as? String) }
+                                    ?: CashbookType.CASH_IN,
+                                category = enumValues<CashbookCategory>().firstOrNull { it.name == (data["category"] as? String) }
+                                    ?: CashbookCategory.CASH_ADJUSTMENT,
+                                debitAccount = (data["debitAccount"] as? String) ?: "",
+                                creditAccount = (data["creditAccount"] as? String) ?: "",
+                                amount = (data["amount"] as? Number)?.toDouble() ?: 0.0,
+                                paymentMethod = enumValues<PaymentMethod>().firstOrNull { it.name == (data["paymentMethod"] as? String) }
+                                    ?: PaymentMethod.CASH,
+                                referenceId = (data["referenceId"] as? String) ?: "",
+                                description = (data["description"] as? String) ?: "",
+                                createdBy = (data["createdBy"] as? String) ?: "Shop Owner",
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                // 7. Installment Contracts
+                val conSnap = userDoc.collection("installment_contracts").get().await()
+                for (doc in conSnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.installmentDao().getContractByUuid(uuid) == null) {
+                        db.installmentDao().insertContract(
+                            InstallmentContractEntity(
+                                uuid = uuid,
+                                saleId = 0L,
+                                invoiceNumber = (data["invoiceNumber"] as? String) ?: "EMI-$uuid",
+                                customerId = 0L,
+                                customerName = (data["customerName"] as? String) ?: "Customer",
+                                customerFatherName = (data["customerFatherName"] as? String) ?: "",
+                                customerCnic = (data["customerCnic"] as? String) ?: "",
+                                customerPhone = (data["customerPhone"] as? String) ?: "",
+                                customerAddress = (data["customerAddress"] as? String) ?: "",
+                                guarantorName = (data["guarantorName"] as? String) ?: "",
+                                guarantorCnic = (data["guarantorCnic"] as? String) ?: "",
+                                guarantorPhone = (data["guarantorPhone"] as? String) ?: "",
+                                guarantorAddress = (data["guarantorAddress"] as? String) ?: "",
+                                productId = 0L,
+                                productName = (data["productName"] as? String) ?: "Product",
+                                productBrand = (data["productBrand"] as? String) ?: "",
+                                productModel = (data["productModel"] as? String) ?: "",
+                                productSerialOrImei = (data["productSerialOrImei"] as? String) ?: "",
+                                productPurchasePrice = (data["productPurchasePrice"] as? Number)?.toDouble() ?: 0.0,
+                                cashSalePrice = (data["cashSalePrice"] as? Number)?.toDouble() ?: 0.0,
+                                installmentSalePrice = (data["installmentSalePrice"] as? Number)?.toDouble() ?: 0.0,
+                                specialDiscount = (data["specialDiscount"] as? Number)?.toDouble() ?: 0.0,
+                                downPayment = (data["downPayment"] as? Number)?.toDouble() ?: 0.0,
+                                advancePayment = (data["advancePayment"] as? Number)?.toDouble() ?: 0.0,
+                                remainingAmount = (data["remainingAmount"] as? Number)?.toDouble() ?: 0.0,
+                                totalPaidTowardInstallments = (data["totalPaidTowardInstallments"] as? Number)?.toDouble() ?: 0.0,
+                                numberOfInstallments = (data["numberOfInstallments"] as? Number)?.toInt() ?: 1,
+                                frequency = enumValues<InstallmentFrequency>().firstOrNull { it.name == (data["frequency"] as? String) }
+                                    ?: InstallmentFrequency.MONTHLY,
+                                installmentAmount = (data["installmentAmount"] as? Number)?.toDouble() ?: 0.0,
+                                lateFeePerDay = (data["lateFeePerDay"] as? Number)?.toDouble() ?: 0.0,
+                                startDate = (data["startDate"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                firstDueDate = (data["firstDueDate"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                status = enumValues<ContractStatus>().firstOrNull { it.name == (data["status"] as? String) }
+                                    ?: ContractStatus.ACTIVE,
+                                agreementDate = (data["agreementDate"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                // 8. Installment Payments
+                val paySnap = userDoc.collection("installment_payments").get().await()
+                for (doc in paySnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.installmentDao().getPaymentByUuid(uuid) == null) {
+                        db.installmentDao().insertPayment(
+                            InstallmentPaymentEntity(
+                                uuid = uuid,
+                                contractId = 0L,
+                                invoiceNumber = (data["invoiceNumber"] as? String) ?: "",
+                                receiptNumber = (data["receiptNumber"] as? String) ?: "RCP-$uuid",
+                                customerId = 0L,
+                                customerName = (data["customerName"] as? String) ?: "",
+                                amountPaid = (data["amountPaid"] as? Number)?.toDouble() ?: 0.0,
+                                lateFeePaid = (data["lateFeePaid"] as? Number)?.toDouble() ?: 0.0,
+                                paymentMethod = enumValues<PaymentMethod>().firstOrNull { it.name == (data["paymentMethod"] as? String) }
+                                    ?: PaymentMethod.CASH,
+                                paymentDate = (data["paymentDate"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                collectedBy = (data["collectedBy"] as? String) ?: "Shop Owner",
+                                notes = (data["notes"] as? String) ?: "",
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                if (restored > 0) {
+                    db.securityAdminDao().insertSyncHistory(
+                        SyncHistoryEntity(
+                            itemsSynced = restored,
+                            status = "CLOUD_RESTORE",
+                            endpoint = "Cloud Firestore (Live)",
+                            message = "Restored $restored records from Cloud Firestore."
+                        )
+                    )
+                }
+                Result.success(restored)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.LIST, "users/$uid")
+                Result.failure(e)
+            }
+        }
+    }
+
+    private suspend fun syncToRestServer(
+        serverUrl: String,
+        authToken: String,
+        products: List<ProductEntity>,
+        customers: List<CustomerEntity>,
+        suppliers: List<SupplierEntity>,
+        sales: List<SaleEntity>,
+        contracts: List<InstallmentContractEntity>,
+        payments: List<InstallmentPaymentEntity>,
+        expenses: List<ExpenseEntity>,
+        cashbook: List<CashbookEntryEntity>,
+        totalPending: Int
+    ): SyncSummary {
         val batchUuid = SecurityUtils.newUuid()
         val payload = JSONObject().apply {
             put("batchUuid", batchUuid)
@@ -95,88 +825,17 @@ class SyncManager(private val db: ElectroPosDatabase) {
                         put("uuid", p.uuid)
                         put("name", p.name)
                         put("category", p.category.name)
-                        put("brand", p.brand)
-                        put("modelNumber", p.modelNumber)
                         put("retailPrice", p.retailPrice)
                         put("stockQty", p.stockQty)
-                        put("updatedAt", p.updatedAt)
-                    })
-                }
-            })
-            put("customers", JSONArray().apply {
-                customers.forEach { c ->
-                    put(JSONObject().apply {
-                        put("uuid", c.uuid)
-                        put("name", c.name)
-                        put("cnic", c.cnic)
-                        put("mobile", c.mobile)
-                        put("updatedAt", c.updatedAt)
-                    })
-                }
-            })
-            put("sales", JSONArray().apply {
-                sales.forEach { s ->
-                    put(JSONObject().apply {
-                        put("uuid", s.uuid)
-                        put("invoiceNumber", s.invoiceNumber)
-                        put("saleType", s.saleType.name)
-                        put("grandTotal", s.grandTotal)
-                        put("paidAmount", s.paidAmount)
-                        put("saleDate", s.saleDate)
-                    })
-                }
-            })
-            put("installmentContracts", JSONArray().apply {
-                contracts.forEach { c ->
-                    put(JSONObject().apply {
-                        put("uuid", c.uuid)
-                        put("invoiceNumber", c.invoiceNumber)
-                        put("customerName", c.customerName)
-                        put("remainingAmount", c.remainingAmount)
-                        put("status", c.status.name)
-                    })
-                }
-            })
-            put("installmentPayments", JSONArray().apply {
-                payments.forEach { pay ->
-                    put(JSONObject().apply {
-                        put("uuid", pay.uuid)
-                        put("receiptNumber", pay.receiptNumber)
-                        put("amountPaid", pay.amountPaid)
-                        put("paymentDate", pay.paymentDate)
-                    })
-                }
-            })
-            put("expenses", JSONArray().apply {
-                expenses.forEach { exp ->
-                    put(JSONObject().apply {
-                        put("uuid", exp.uuid)
-                        put("category", exp.category.name)
-                        put("amount", exp.amount)
-                        put("expenseDate", exp.expenseDate)
-                    })
-                }
-            })
-            put("cashbookEntries", JSONArray().apply {
-                cashbook.forEach { cb ->
-                    put(JSONObject().apply {
-                        put("uuid", cb.uuid)
-                        put("type", cb.type.name)
-                        put("category", cb.category.name)
-                        put("amount", cb.amount)
-                        put("entryDate", cb.entryDate)
                     })
                 }
             })
         }
-
         val normalizedUrl = serverUrl.trimEnd('/') + "/api/sync/batch"
-        return@withContext try {
+        return try {
             val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
             val reqBuilder = Request.Builder().url(normalizedUrl).post(body)
-            if (authToken.isNotBlank()) {
-                reqBuilder.addHeader("Authorization", "Bearer $authToken")
-            }
+            if (authToken.isNotBlank()) reqBuilder.addHeader("Authorization", "Bearer $authToken")
             httpClient.newCall(reqBuilder.build()).execute().use { response ->
                 if (response.isSuccessful) {
                     if (products.isNotEmpty()) db.productDao().markSynced(products.map { it.uuid })
@@ -187,43 +846,18 @@ class SyncManager(private val db: ElectroPosDatabase) {
                     if (payments.isNotEmpty()) db.installmentDao().markPaymentsSynced(payments.map { it.uuid })
                     if (expenses.isNotEmpty()) db.accountingDao().markExpensesSynced(expenses.map { it.uuid })
                     if (cashbook.isNotEmpty()) db.accountingDao().markCashbookSynced(cashbook.map { it.uuid })
-
-                    db.securityAdminDao().insertSyncHistory(
-                        SyncHistoryEntity(
-                            batchUuid = batchUuid,
-                            itemsSynced = totalPending,
-                            status = "SUCCESS",
-                            endpoint = normalizedUrl,
-                            message = "Synced $totalPending records idempotently (HTTP ${response.code})."
-                        )
-                    )
                     SyncSummary(0, totalPending, "Synced $totalPending transactions to server.")
                 } else {
-                    val err = "HTTP ${response.code}: ${response.message}"
-                    db.securityAdminDao().insertSyncHistory(
-                        SyncHistoryEntity(
-                            batchUuid = batchUuid,
-                            itemsSynced = 0,
-                            status = "FAILED",
-                            endpoint = normalizedUrl,
-                            message = err
-                        )
-                    )
-                    SyncSummary(totalPending, 0, "Sync failed ($err). Data remains safe in SQLite.")
+                    SyncSummary(totalPending, 0, "Sync failed (HTTP ${response.code}). Data safe in SQLite.")
                 }
             }
         } catch (e: Exception) {
-            val msg = e.localizedMessage ?: "Network unreachable"
-            db.securityAdminDao().insertSyncHistory(
-                SyncHistoryEntity(
-                    batchUuid = batchUuid,
-                    itemsSynced = 0,
-                    status = "FAILED",
-                    endpoint = normalizedUrl,
-                    message = msg
-                )
-            )
-            SyncSummary(totalPending, 0, "Sync deferred ($msg). Data safe in SQLite.")
+            SyncSummary(totalPending, 0, "Sync deferred (${e.localizedMessage ?: "Network error"}). Data safe in SQLite.")
         }
+    }
+
+    private fun sanitizeDocId(raw: String): String {
+        val cleaned = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+        return cleaned.ifBlank { SecurityUtils.newUuid() }.take(128)
     }
 }

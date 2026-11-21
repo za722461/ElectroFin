@@ -19,6 +19,9 @@ interface ProductDao {
     @Query("SELECT * FROM products WHERE id = :id")
     suspend fun getById(id: Long): ProductEntity?
 
+    @Query("SELECT * FROM products WHERE uuid = :uuid LIMIT 1")
+    suspend fun getByUuid(uuid: String): ProductEntity?
+
     @Query("SELECT * FROM products WHERE barcode = :code OR serialOrImei = :code LIMIT 1")
     suspend fun findByCode(code: String): ProductEntity?
 
@@ -52,6 +55,9 @@ interface CustomerDao {
     @Query("SELECT * FROM customers WHERE id = :id")
     suspend fun getById(id: Long): CustomerEntity?
 
+    @Query("SELECT * FROM customers WHERE uuid = :uuid LIMIT 1")
+    suspend fun getByUuid(uuid: String): CustomerEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(customer: CustomerEntity): Long
 
@@ -78,6 +84,9 @@ interface SupplierDao {
 
     @Query("SELECT * FROM suppliers WHERE id = :id")
     suspend fun getById(id: Long): SupplierEntity?
+
+    @Query("SELECT * FROM suppliers WHERE uuid = :uuid LIMIT 1")
+    suspend fun getByUuid(uuid: String): SupplierEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(supplier: SupplierEntity): Long
@@ -130,6 +139,9 @@ interface SaleDao {
     @Query("SELECT * FROM sales")
     suspend fun getAllSalesOnce(): List<SaleEntity>
 
+    @Query("SELECT * FROM sales WHERE uuid = :uuid LIMIT 1")
+    suspend fun getSaleByUuid(uuid: String): SaleEntity?
+
     @Query("SELECT * FROM sale_items")
     fun observeAllSaleItems(): Flow<List<SaleItemEntity>>
 
@@ -163,6 +175,9 @@ interface InstallmentDao {
     @Query("SELECT * FROM installment_contracts WHERE id = :contractId")
     suspend fun getContractById(contractId: Long): InstallmentContractEntity?
 
+    @Query("SELECT * FROM installment_contracts WHERE uuid = :uuid LIMIT 1")
+    suspend fun getContractByUuid(uuid: String): InstallmentContractEntity?
+
     @Query("SELECT * FROM installment_schedules ORDER BY dueDate ASC")
     fun observeAllSchedules(): Flow<List<InstallmentScheduleEntity>>
 
@@ -174,6 +189,9 @@ interface InstallmentDao {
 
     @Query("SELECT * FROM installment_payments")
     suspend fun getPaymentsOnce(): List<InstallmentPaymentEntity>
+
+    @Query("SELECT * FROM installment_payments WHERE uuid = :uuid LIMIT 1")
+    suspend fun getPaymentByUuid(uuid: String): InstallmentPaymentEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertContract(contract: InstallmentContractEntity): Long
@@ -211,6 +229,9 @@ interface AccountingDao {
     @Query("SELECT * FROM expenses")
     suspend fun getExpensesOnce(): List<ExpenseEntity>
 
+    @Query("SELECT * FROM expenses WHERE uuid = :uuid LIMIT 1")
+    suspend fun getExpenseByUuid(uuid: String): ExpenseEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExpense(expense: ExpenseEntity): Long
 
@@ -222,6 +243,9 @@ interface AccountingDao {
 
     @Query("SELECT * FROM cashbook_entries")
     suspend fun getCashbookOnce(): List<CashbookEntryEntity>
+
+    @Query("SELECT * FROM cashbook_entries WHERE uuid = :uuid LIMIT 1")
+    suspend fun getCashbookByUuid(uuid: String): CashbookEntryEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCashbook(entry: CashbookEntryEntity): Long

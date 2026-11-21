@@ -1,0 +1,241 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Electronics catalog item owned by a shop user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "uuid": { "type": "string", "description": "Client-generated stable UUID." },
+        "name": { "type": "string", "description": "Product display name." },
+        "category": { "type": "string", "description": "ProductCategory enum name." },
+        "brand": { "type": "string", "description": "Manufacturer or brand." },
+        "modelNumber": { "type": "string", "description": "Model number." },
+        "barcode": { "type": "string", "description": "Optional barcode or QR value." },
+        "serialOrImei": { "type": "string", "description": "IMEI / Engine+Chassis / Serial." },
+        "variations": { "type": "string", "description": "Color, RAM, storage, size." },
+        "purchasePrice": { "type": "number", "description": "Unit purchase cost." },
+        "wholesalePrice": { "type": "number", "description": "Wholesale price." },
+        "retailPrice": { "type": "number", "description": "Cash retail sale price." },
+        "installmentPrice": { "type": "number", "description": "Installment sale price." },
+        "stockQty": { "type": "integer", "description": "Available units in stock." },
+        "minStockAlert": { "type": "integer", "description": "Low stock threshold." },
+        "warrantyMonths": { "type": "integer", "description": "Warranty period in months." },
+        "supplierName": { "type": "string", "description": "Primary supplier name." },
+        "description": { "type": "string", "description": "Additional product description." },
+        "clientUpdatedAt": { "type": "integer", "description": "Client update epoch millis." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": ["userId", "uuid", "name", "category", "retailPrice", "stockQty", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer profile with optional guarantor and KYC references.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "uuid": { "type": "string" },
+        "name": { "type": "string" },
+        "fatherName": { "type": "string" },
+        "cnic": { "type": "string" },
+        "mobile": { "type": "string" },
+        "whatsapp": { "type": "string" },
+        "address": { "type": "string" },
+        "city": { "type": "string" },
+        "guarantorName": { "type": "string" },
+        "guarantorCnic": { "type": "string" },
+        "guarantorPhone": { "type": "string" },
+        "guarantorAddress": { "type": "string" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "uuid", "name", "mobile", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Vendor/supplier record with purchase and payment totals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "uuid": { "type": "string" },
+        "name": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "totalPurchased": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "uuid", "name", "phone", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Completed Cash or Installment sale invoice.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "uuid": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "saleType": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "profitAmount": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "saleDate": { "type": "integer" },
+        "cashierName": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "uuid", "invoiceNumber", "saleType", "grandTotal", "paidAmount", "saleDate", "createdAt", "updatedAt"]
+    },
+    "InstallmentContract": {
+      "title": "InstallmentContract",
+      "description": "Installment sale contract with customer KYC, optional guarantor, and plan totals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "uuid": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerFatherName": { "type": "string" },
+        "customerCnic": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "customerAddress": { "type": "string" },
+        "guarantorName": { "type": "string" },
+        "guarantorCnic": { "type": "string" },
+        "guarantorPhone": { "type": "string" },
+        "guarantorAddress": { "type": "string" },
+        "productName": { "type": "string" },
+        "productBrand": { "type": "string" },
+        "productModel": { "type": "string" },
+        "productSerialOrImei": { "type": "string" },
+        "productPurchasePrice": { "type": "number" },
+        "cashSalePrice": { "type": "number" },
+        "installmentSalePrice": { "type": "number" },
+        "specialDiscount": { "type": "number" },
+        "downPayment": { "type": "number" },
+        "advancePayment": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "totalPaidTowardInstallments": { "type": "number" },
+        "numberOfInstallments": { "type": "integer" },
+        "frequency": { "type": "string" },
+        "installmentAmount": { "type": "number" },
+        "lateFeePerDay": { "type": "number" },
+        "startDate": { "type": "integer" },
+        "firstDueDate": { "type": "integer" },
+        "status": { "type": "string" },
+        "agreementDate": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "uuid", "invoiceNumber", "customerName", "customerPhone", "productName", "remainingAmount", "status", "createdAt", "updatedAt"]
+    },
+    "InstallmentPayment": {
+      "title": "InstallmentPayment",
+      "description": "Installment collection receipt.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "uuid": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "customerName": { "type": "string" },
+        "amountPaid": { "type": "number" },
+        "lateFeePaid": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "paymentDate": { "type": "integer" },
+        "collectedBy": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "uuid", "invoiceNumber", "receiptNumber", "amountPaid", "paymentDate", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Shop operating expense.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "uuid": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "description": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "expenseDate": { "type": "integer" },
+        "recordedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "uuid", "category", "amount", "expenseDate", "createdAt", "updatedAt"]
+    },
+    "CashbookEntry": {
+      "title": "CashbookEntry",
+      "description": "Double-entry cashbook transaction.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "uuid": { "type": "string" },
+        "entryDate": { "type": "integer" },
+        "type": { "type": "string" },
+        "category": { "type": "string" },
+        "debitAccount": { "type": "string" },
+        "creditAccount": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "description": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "uuid", "entryDate", "type", "category", "amount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Shop owner's synced product catalog."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Shop owner's synced customer & KYC records."
+    },
+    "/users/{userId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Shop owner's synced suppliers."
+    },
+    "/users/{userId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Shop owner's synced sales invoices."
+    },
+    "/users/{userId}/installment_contracts/{contractId}": {
+      "schema": { "$ref": "#/entities/InstallmentContract" },
+      "description": "Shop owner's synced installment contracts."
+    },
+    "/users/{userId}/installment_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/InstallmentPayment" },
+      "description": "Shop owner's synced installment payment receipts."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Shop owner's synced operating expenses."
+    },
+    "/users/{userId}/cashbook_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/CashbookEntry" },
+      "description": "Shop owner's synced double-entry cashbook records."
+    }
+  }
+}
