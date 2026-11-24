@@ -23,6 +23,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.ai.configureAppCheck
 import com.example.auth.authStateFlow
 import com.example.auth.signOutGoogle
 import com.example.data.preferences.AppLanguage
@@ -55,6 +56,7 @@ object AppRoutes {
     const val REPORTS = "reports"
     const val RETURNS = "returns"
     const val SETTINGS = "settings"
+    const val AI_ASSISTANT = "ai_assistant"
 }
 
 private data class NavTabItem(
@@ -66,6 +68,7 @@ private data class NavTabItem(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         val app = application as ElectroPosApp
         setContent {
@@ -225,6 +228,7 @@ private fun MainAppShell(
         AppRoutes.REPORTS -> s.titleReports
         AppRoutes.RETURNS -> s.titleReturns
         AppRoutes.SETTINGS -> s.titleSettings
+        AppRoutes.AI_ASSISTANT -> s.titleAiAssistant
         else -> "ElectroPOS"
     }
 
@@ -485,6 +489,13 @@ private fun MainAppShell(
                             onLoadSampleCatalog = { viewModel.loadSampleCatalog() },
                             onExportBackup = { uri -> viewModel.exportBackup(navController.context, uri) },
                             onImportBackup = { uri -> viewModel.importBackup(navController.context, uri) }
+                        )
+                    }
+                    composable(AppRoutes.AI_ASSISTANT) {
+                        AiAssistantScreen(
+                            state = state,
+                            metrics = metrics,
+                            isFirebaseConfigured = isFirebaseConfigured
                         )
                     }
                 }

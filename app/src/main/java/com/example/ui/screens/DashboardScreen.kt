@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
@@ -219,7 +220,7 @@ fun DashboardScreen(
                     KpiStatCard(
                         title = "${s.periodLabel(period)} ${s.expensesWord}",
                         value = FormatUtils.formatCurrency(metrics.periodExpenses, currencySymbol),
-                        icon = Icons.Filled.ReceiptLong,
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
                         accentColor = AmberTertiary,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigateRoute("expenses") }
@@ -296,24 +297,36 @@ fun DashboardScreen(
         item {
             Text(s.quickBusinessActions, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { onNavigateRoute("installments") },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(s.collectEmi)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = { onNavigateRoute("ai_assistant") },
+                        modifier = Modifier.weight(1f).testTag("dashboard_ai_btn")
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(s.aiAssistantBtn)
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigateRoute("installments") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(s.collectEmi)
+                    }
                 }
-                OutlinedButton(
-                    onClick = { onNavigateRoute("expenses") },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(s.addExpense)
-                }
-                OutlinedButton(
-                    onClick = { onNavigateRoute("reports") },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(s.pnlReport)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onNavigateRoute("expenses") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(s.addExpense)
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigateRoute("reports") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(s.pnlReport)
+                    }
                 }
             }
         }

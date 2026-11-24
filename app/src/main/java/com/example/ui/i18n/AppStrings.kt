@@ -70,6 +70,7 @@ interface AppStrings {
     val titleReports: String
     val titleReturns: String
     val titleSettings: String
+    val titleAiAssistant: String
 
     // TopBar & Sync Status
     val synced: String
@@ -281,6 +282,7 @@ interface AppStrings {
     val moduleReportsSub: String
     val moduleReturnsSub: String
     val moduleSettingsSub: String
+    val moduleAiAssistantSub: String
 
     // Customers & Returns
     val addCustomer: String
@@ -399,6 +401,21 @@ interface AppStrings {
     val amountPaid: String
     val lateFeePaid: String
     val method: String
+
+    // Gemini AI Assistant
+    val aiAssistantBtn: String
+    val aiAssistantEmptyTitle: String
+    val aiAssistantEmptyDesc: String
+    val aiQuickInsights: String
+    val aiQuickRecovery: String
+    val aiQuickStock: String
+    val aiAskHint: String
+    val aiAttachPhoto: String
+    val aiPhotoAttached: String
+    val aiSend: String
+    val aiClearChat: String
+    val aiThinking: String
+    val aiShareReply: String
 
     fun categoryLabel(cat: ProductCategory): String = when (language) {
         AppLanguage.ENGLISH -> cat.displayName
@@ -642,6 +659,7 @@ object EnglishStrings : AppStrings {
     override val titleReports = "Reports & Analytics"
     override val titleReturns = "Returns & Warranty"
     override val titleSettings = "Settings & Owner"
+    override val titleAiAssistant = "Gemini AI Shop Advisor"
 
     override val synced = "Synced"
     override val switchOrSignOut = "Lock Shop PIN"
@@ -845,6 +863,7 @@ object EnglishStrings : AppStrings {
     override val moduleReportsSub = "13 PDF & Excel Reports"
     override val moduleReturnsSub = "Claims & Repairs"
     override val moduleSettingsSub = "Language, Sync, Printer, PIN"
+    override val moduleAiAssistantSub = "Profit Insights, Urdu Drafts, Photo Scan"
 
     override val addCustomer = "Add Customer"
     override val searchCustomerPlaceholder = "Search customer name, CNIC, or mobile"
@@ -958,6 +977,20 @@ object EnglishStrings : AppStrings {
     override val amountPaid = "Amount Paid"
     override val lateFeePaid = "Late Fee Paid"
     override val method = "Method"
+
+    override val aiAssistantBtn = "AI Advisor"
+    override val aiAssistantEmptyTitle = "Gemini AI Shop Advisor"
+    override val aiAssistantEmptyDesc = "Ask about daily sales, profit & loss, overdue WhatsApp reminders, low stock, or scan a product/bill photo."
+    override val aiQuickInsights = "Analyze Sales & Profit"
+    override val aiQuickRecovery = "WhatsApp Recovery Draft"
+    override val aiQuickStock = "Low Stock & Reorder Advice"
+    override val aiAskHint = "Ask Gemini about shop, prices, or installments..."
+    override val aiAttachPhoto = "Scan / Attach Photo"
+    override val aiPhotoAttached = "Photo Attached ✓"
+    override val aiSend = "Send"
+    override val aiClearChat = "Clear"
+    override val aiThinking = "Gemini is thinking..."
+    override val aiShareReply = "Share"
 }
 
 object UrduStrings : AppStrings {
@@ -1001,6 +1034,7 @@ object UrduStrings : AppStrings {
     override val titleReports = "رپورٹس اور تجزیہ"
     override val titleReturns = "واپسی اور وارنٹی"
     override val titleSettings = "سیٹنگز اور زبان"
+    override val titleAiAssistant = "Gemini AI دکان اسسٹنٹ"
 
     override val synced = "سنک شدہ"
     override val switchOrSignOut = "PIN لاک کریں"
@@ -1204,6 +1238,7 @@ object UrduStrings : AppStrings {
     override val moduleReportsSub = "13 PDF اور Excel رپورٹس"
     override val moduleReturnsSub = "واپسی اور مرمت"
     override val moduleSettingsSub = "زبان، سنک، پرنٹر، PIN"
+    override val moduleAiAssistantSub = "نفع نقصان تجزیہ، واٹس ایپ میسج، تصویر اسکین"
 
     override val addCustomer = "کسٹمر شامل کریں"
     override val searchCustomerPlaceholder = "کسٹمر کا نام، شناختی کارڈ یا موبائل تلاش کریں"
@@ -1317,6 +1352,20 @@ object UrduStrings : AppStrings {
     override val amountPaid = "ادا شدہ رقم"
     override val lateFeePaid = "تاخیر جرمانہ"
     override val method = "طریقہ ادائیگی"
+
+    override val aiAssistantBtn = "AI اسسٹنٹ"
+    override val aiAssistantEmptyTitle = "Gemini AI دکان اسسٹنٹ"
+    override val aiAssistantEmptyDesc = "اپنی دکان کی فروخت، نفع نقصان، اقساط یاددہانی، کم اسٹاک یا کسی پراڈکٹ/بل کی تصویر کے بارے میں پوچھیں۔"
+    override val aiQuickInsights = "فروخت اور منافع کا تجزیہ"
+    override val aiQuickRecovery = "قسط یاددہانی میسج لکھیں"
+    override val aiQuickStock = "کم اسٹاک اور خریداری مشورہ"
+    override val aiAskHint = "دکان، قیمت یا اقساط کے بارے میں سوال لکھیں..."
+    override val aiAttachPhoto = "تصویر شامل کریں"
+    override val aiPhotoAttached = "تصویر شامل ہے ✓"
+    override val aiSend = "بھیجیں"
+    override val aiClearChat = "صاف کریں"
+    override val aiThinking = "Gemini جواب تیار کر رہا ہے..."
+    override val aiShareReply = "شیئر کریں"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

@@ -371,6 +371,8 @@ class ElectroPosBusinessLogicTest {
         assertNotEquals(en.categoryLabel(ProductCategory.MOBILE_PHONES), ur.categoryLabel(ProductCategory.MOBILE_PHONES))
         assertNotEquals(en.periodLabel(DashboardPeriod.DAILY), ur.periodLabel(DashboardPeriod.DAILY))
         assertNotEquals(en.reportTitle(ReportType.PROFIT_LOSS), ur.reportTitle(ReportType.PROFIT_LOSS))
-        assertTrue(ur.navDashboard.isNotBlank() && ur.sell.isNotBlank() && ur.confirmAndGenerateAgreement.isNotBlank())
+        assertNotEquals(en.titleAiAssistant, ur.titleAiAssistant)
+        assertNotEquals(en.aiAssistantBtn, ur.aiAssistantBtn)
+        assertTrue(ur.navDashboard.isNotBlank() && ur.sell.isNotBlank() && ur.confirmAndGenerateAgreement.isNotBlank() && ur.titleAiAssistant.isNotBlank())
     }
 }

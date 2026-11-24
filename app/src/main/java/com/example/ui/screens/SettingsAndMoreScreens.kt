@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -52,11 +53,12 @@ fun MoreHubScreen(
     val s = LocalAppStrings.current
     val modules = remember(s) {
         listOf(
+            ModuleTile("ai_assistant", s.aiAssistantBtn, s.moduleAiAssistantSub, Icons.Filled.AutoAwesome),
             ModuleTile("inventory", s.titleInventory, s.moduleInventorySub, Icons.Filled.Inventory),
             ModuleTile("purchases", s.titlePurchases, s.modulePurchasesSub, Icons.Filled.LocalShipping),
             ModuleTile("customers", s.titleCustomers, s.moduleCustomersSub, Icons.Filled.People),
             ModuleTile("suppliers", s.titleSuppliers, s.moduleSuppliersSub, Icons.Filled.Store),
-            ModuleTile("expenses", s.titleExpenses, s.moduleExpensesSub, Icons.Filled.ReceiptLong),
+            ModuleTile("expenses", s.titleExpenses, s.moduleExpensesSub, Icons.AutoMirrored.Filled.ReceiptLong),
             ModuleTile("cashbook", s.titleCashbook, s.moduleCashbookSub, Icons.Filled.AccountBalanceWallet),
             ModuleTile("reports", s.titleReports, s.moduleReportsSub, Icons.Filled.Assessment),
             ModuleTile("returns", s.titleReturns, s.moduleReturnsSub, Icons.Filled.BuildCircle),
