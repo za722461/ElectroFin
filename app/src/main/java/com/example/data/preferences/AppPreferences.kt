@@ -2,18 +2,21 @@ package com.example.data.preferences
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.preferencesDataStoreFile
 import com.example.ui.theme.ThemeMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "electropos_settings")
+import java.util.concurrent.ConcurrentHashMap
 
 enum class AppLanguage(val code: String, val displayName: String) {
     ENGLISH("en", "English"),
@@ -35,7 +38,8 @@ data class BusinessSettings(
     val syncAuthToken: String = "",
     val autoSyncEnabled: Boolean = true,
     val agreementTerms: String = DEFAULT_AGREEMENT_TERMS,
-    val activeUserId: Long = -1L
+    val activeUserId: Long = -1L,
+    val isShopManagedDevice: Boolean = false
 ) {
     companion object {
         const val DEFAULT_AGREEMENT_TERMS =
@@ -47,7 +51,17 @@ data class BusinessSettings(
     }
 }
 
-class AppPreferences(private val context: Context) {
+class AppPreferences private constructor(
+    private val store: DataStore<Preferences>,
+    private val defaultBusinessName: String = "ElectroPOS Electronics",
+    private val defaultCurrency: String = "Rs."
+) {
+    constructor(context: Context) : this(
+        store = getOrCreateStore(context.applicationContext, ROOT_PREFS_NAME),
+        defaultBusinessName = "ElectroPOS Electronics",
+        defaultCurrency = "Rs."
+    )
+
     private object Keys {
         val BUSINESS_NAME = stringPreferencesKey("business_name")
         val BUSINESS_TAGLINE = stringPreferencesKey("business_tagline")
@@ -64,17 +78,18 @@ class AppPreferences(private val context: Context) {
         val AUTO_SYNC = booleanPreferencesKey("auto_sync")
         val AGREEMENT_TERMS = stringPreferencesKey("agreement_terms")
         val ACTIVE_USER_ID = longPreferencesKey("active_user_id")
+        val SHOP_MANAGED_DEVICE = booleanPreferencesKey("shop_managed_device")
     }
 
-    val settingsFlow: Flow<BusinessSettings> = context.dataStore.data.map { prefs ->
+    val settingsFlow: Flow<BusinessSettings> = store.data.map { prefs ->
         val themeStr = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
         val langStr = prefs[Keys.APP_LANGUAGE] ?: AppLanguage.ENGLISH.name
         BusinessSettings(
-            businessName = prefs[Keys.BUSINESS_NAME] ?: "ElectroPOS Electronics",
+            businessName = prefs[Keys.BUSINESS_NAME] ?: defaultBusinessName,
             businessTagline = prefs[Keys.BUSINESS_TAGLINE] ?: "Mobiles, Appliances & Solar Solutions",
             businessPhone = prefs[Keys.BUSINESS_PHONE] ?: "+92 300 0000000",
             businessAddress = prefs[Keys.BUSINESS_ADDRESS] ?: "Main Electronics Market",
-            currencySymbol = prefs[Keys.CURRENCY_SYMBOL] ?: "Rs.",
+            currencySymbol = prefs[Keys.CURRENCY_SYMBOL] ?: defaultCurrency,
             themeMode = enumValues<ThemeMode>().firstOrNull { it.name == themeStr } ?: ThemeMode.SYSTEM,
             language = enumValues<AppLanguage>().firstOrNull { it.name == langStr } ?: AppLanguage.ENGLISH,
             printerPaperWidthMm = prefs[Keys.PRINTER_WIDTH] ?: 58,
@@ -84,7 +99,8 @@ class AppPreferences(private val context: Context) {
             syncAuthToken = prefs[Keys.SYNC_AUTH_TOKEN] ?: "",
             autoSyncEnabled = prefs[Keys.AUTO_SYNC] ?: true,
             agreementTerms = prefs[Keys.AGREEMENT_TERMS] ?: BusinessSettings.DEFAULT_AGREEMENT_TERMS,
-            activeUserId = prefs[Keys.ACTIVE_USER_ID] ?: -1L
+            activeUserId = prefs[Keys.ACTIVE_USER_ID] ?: -1L,
+            isShopManagedDevice = prefs[Keys.SHOP_MANAGED_DEVICE] ?: false
         )
     }
 
@@ -96,7 +112,7 @@ class AppPreferences(private val context: Context) {
         currency: String,
         terms: String
     ) {
-        context.dataStore.edit { prefs ->
+        store.edit { prefs ->
             prefs[Keys.BUSINESS_NAME] = name
             prefs[Keys.BUSINESS_TAGLINE] = tagline
             prefs[Keys.BUSINESS_PHONE] = phone
@@ -107,15 +123,15 @@ class AppPreferences(private val context: Context) {
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+        store.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun setLanguage(language: AppLanguage) {
-        context.dataStore.edit { it[Keys.APP_LANGUAGE] = language.name }
+        store.edit { it[Keys.APP_LANGUAGE] = language.name }
     }
 
     suspend fun setPrinterConfig(widthMm: Int, mac: String, name: String) {
-        context.dataStore.edit { prefs ->
+        store.edit { prefs ->
             prefs[Keys.PRINTER_WIDTH] = widthMm
             prefs[Keys.PRINTER_MAC] = mac
             prefs[Keys.PRINTER_NAME] = name
@@ -123,7 +139,7 @@ class AppPreferences(private val context: Context) {
     }
 
     suspend fun setSyncConfig(serverUrl: String, authToken: String, autoSync: Boolean) {
-        context.dataStore.edit { prefs ->
+        store.edit { prefs ->
             prefs[Keys.SYNC_SERVER_URL] = serverUrl.trim()
             prefs[Keys.SYNC_AUTH_TOKEN] = authToken.trim()
             prefs[Keys.AUTO_SYNC] = autoSync
@@ -131,6 +147,44 @@ class AppPreferences(private val context: Context) {
     }
 
     suspend fun setActiveUserId(userId: Long) {
-        context.dataStore.edit { it[Keys.ACTIVE_USER_ID] = userId }
+        store.edit { it[Keys.ACTIVE_USER_ID] = userId }
+    }
+
+    suspend fun setShopManagedDevice(managed: Boolean) {
+        store.edit { it[Keys.SHOP_MANAGED_DEVICE] = managed }
+    }
+
+    companion object {
+        private const val ROOT_PREFS_NAME = "electropos_settings"
+        private val stores = ConcurrentHashMap<String, DataStore<Preferences>>()
+        private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        private fun getOrCreateStore(context: Context, name: String): DataStore<Preferences> {
+            return stores.getOrPut(name) {
+                PreferenceDataStoreFactory.create(
+                    scope = storeScope,
+                    produceFile = { context.applicationContext.preferencesDataStoreFile(name) }
+                )
+            }
+        }
+
+        fun forShop(
+            context: Context,
+            shopId: String,
+            defaultBusinessName: String = "ElectroPOS Electronics",
+            defaultCurrency: String = "Rs."
+        ): AppPreferences {
+            val safeId = shopId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            val fileName = if (safeId.isBlank() || safeId == "legacy_default_shop") {
+                ROOT_PREFS_NAME
+            } else {
+                "electropos_shop_prefs_$safeId"
+            }
+            return AppPreferences(
+                store = getOrCreateStore(context.applicationContext, fileName),
+                defaultBusinessName = defaultBusinessName,
+                defaultCurrency = defaultCurrency
+            )
+        }
     }
 }

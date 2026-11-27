@@ -871,7 +871,7 @@ class PosRepository(private val db: ElectroPosDatabase) {
     }
 
     suspend fun updateReturnClaimStatus(claim: ReturnWarrantyEntity, newStatus: ClaimStatus, actor: UserAccountEntity?) {
-        returnDao.update(claim.copy(status = newStatus))
+        returnDao.update(claim.copy(status = newStatus, syncStatus = SyncStatus.PENDING_SYNC))
         logAudit(actor, "UPDATE_CLAIM", "Returns", "${claim.productName} -> ${newStatus.label}")
     }
 

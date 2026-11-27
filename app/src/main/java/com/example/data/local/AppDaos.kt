@@ -106,6 +106,15 @@ interface SupplierDao {
     @Query("SELECT * FROM purchases")
     suspend fun getPurchasesOnce(): List<PurchaseEntity>
 
+    @Query("SELECT * FROM purchases WHERE uuid = :uuid LIMIT 1")
+    suspend fun getPurchaseByUuid(uuid: String): PurchaseEntity?
+
+    @Query("SELECT * FROM purchases WHERE syncStatus != 'SYNCED'")
+    suspend fun getPendingPurchases(): List<PurchaseEntity>
+
+    @Query("UPDATE purchases SET syncStatus = 'SYNCED' WHERE uuid IN (:uuids)")
+    suspend fun markPurchasesSynced(uuids: List<String>)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPurchase(purchase: PurchaseEntity): Long
 
@@ -117,6 +126,15 @@ interface SupplierDao {
 
     @Query("SELECT * FROM supplier_payments ORDER BY paymentDate DESC")
     fun observeSupplierPayments(): Flow<List<SupplierPaymentEntity>>
+
+    @Query("SELECT * FROM supplier_payments WHERE uuid = :uuid LIMIT 1")
+    suspend fun getSupplierPaymentByUuid(uuid: String): SupplierPaymentEntity?
+
+    @Query("SELECT * FROM supplier_payments WHERE syncStatus != 'SYNCED'")
+    suspend fun getPendingSupplierPayments(): List<SupplierPaymentEntity>
+
+    @Query("UPDATE supplier_payments SET syncStatus = 'SYNCED' WHERE uuid IN (:uuids)")
+    suspend fun markSupplierPaymentsSynced(uuids: List<String>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSupplierPayment(payment: SupplierPaymentEntity): Long
@@ -267,6 +285,15 @@ interface AccountingDao {
 interface ReturnWarrantyDao {
     @Query("SELECT * FROM returns_warranty ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<ReturnWarrantyEntity>>
+
+    @Query("SELECT * FROM returns_warranty WHERE uuid = :uuid LIMIT 1")
+    suspend fun getByUuid(uuid: String): ReturnWarrantyEntity?
+
+    @Query("SELECT * FROM returns_warranty WHERE syncStatus != 'SYNCED'")
+    suspend fun getPendingSync(): List<ReturnWarrantyEntity>
+
+    @Query("UPDATE returns_warranty SET syncStatus = 'SYNCED' WHERE uuid IN (:uuids)")
+    suspend fun markSynced(uuids: List<String>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(claim: ReturnWarrantyEntity): Long

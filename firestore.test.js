@@ -285,3 +285,211 @@ test("Owner: sales, installment_contracts, installment_payments, suppliers, expe
     })
   );
 });
+
+test("Multi-shop registry and shop subcollections: owner succeeds and cross-user fails", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = new Date(Date.now() - 5000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("shops").doc("shop-1").set({
+      userId: ALICE_UID,
+      shopId: "shop-1",
+      shopName: "Al-Madina Electronics",
+      ownerName: "Ali Raza",
+      ownerPhone: "03001234567",
+      loginEmail: "madina@gmail.com",
+      passwordSalt: "abcd1234abcd1234",
+      passwordHash: "v2$0123456789abcdef0123456789abcdef",
+      currencySymbol: "Rs.",
+      dbName: "electropos_shop_shop-1.db",
+      active: true,
+      notes: "Main branch",
+      clientUpdatedAt: Date.now() - 1000,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("shops").doc("shop-1").update({
+      active: false,
+      clientUpdatedAt: Date.now() - 500,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("shops").doc("shop-1").collection("products").doc("p-1").set({
+      userId: ALICE_UID,
+      uuid: "p-1",
+      name: "Honda CD 70",
+      category: "MOTORCYCLES",
+      retailPrice: 157900,
+      stockQty: 3,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Cross-user access must fail
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("shops").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("shops").doc("shop-1").collection("products").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("shops").doc("shop-1").update({
+      active: true,
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+});
+
+test("Admin profile: owner create, update, list succeed; cross-user, ghost field, and createdAt mutation fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = new Date(Date.now() - 5000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("admin_profile").doc("primary").set({
+      userId: ALICE_UID,
+      profileId: "primary",
+      adminEmail: "za722461@gmail.com",
+      passwordSalt: "salt1234salt1234",
+      passwordHash: "v2$0123456789abcdef0123456789abcdef",
+      clientUpdatedAt: Date.now() - 1000,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("admin_profile").doc("primary").update({
+      adminEmail: "admin.updated@gmail.com",
+      clientUpdatedAt: Date.now() - 500,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("admin_profile").get()
+  );
+
+  // Reject createdAt mutation
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("admin_profile").doc("primary").update({
+      createdAt: new Date(Date.now() - 200),
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // Reject ghost field
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("admin_profile").doc("secondary").set({
+      userId: ALICE_UID,
+      profileId: "secondary",
+      adminEmail: "bad@gmail.com",
+      passwordSalt: "salt1234salt1234",
+      passwordHash: "v2$0123456789abcdef0123456789abcdef",
+      role: "SUPERADMIN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Reject cross-user access
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("admin_profile").doc("primary").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("admin_profile").get());
+});
+
+test("Shopkeeper purchases, supplier_payments, and returns_warranty under shops/{shopId}: valid ops succeed, cross-user & invalid status fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = new Date(Date.now() - 5000);
+  const shopDoc = aliceDb.collection("users").doc(ALICE_UID).collection("shops").doc("shop-1");
+
+  await assertSucceeds(
+    shopDoc.collection("purchases").doc("pur-1").set({
+      userId: ALICE_UID,
+      uuid: "pur-1",
+      invoiceNumber: "PUR-1001",
+      supplierName: "Haier Wholesalers",
+      totalAmount: 250000,
+      paidAmount: 100000,
+      paymentMethod: "BANK_TRANSFER",
+      purchaseDate: Date.now() - 1000,
+      notes: "10 Inverter ACs",
+      createdBy: "Shop Owner",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    shopDoc.collection("purchases").doc("pur-1").update({
+      paidAmount: 150000,
+      notes: "Paid 50k extra",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  await assertSucceeds(
+    shopDoc.collection("supplier_payments").doc("sp-1").set({
+      userId: ALICE_UID,
+      uuid: "sp-1",
+      supplierName: "Haier Wholesalers",
+      amount: 50000,
+      paymentMethod: "BANK_TRANSFER",
+      reference: "TXN-8899",
+      paymentDate: Date.now() - 500,
+      recordedBy: "Shop Owner",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    shopDoc.collection("returns_warranty").doc("rw-1").set({
+      userId: ALICE_UID,
+      uuid: "rw-1",
+      invoiceNumber: "INV-001",
+      productName: "Dawlance Fridge",
+      serialOrImei: "DWL-9901",
+      customerName: "Ali Raza",
+      claimType: "WARRANTY_CLAIM",
+      condition: "DAMAGED",
+      quantity: 1,
+      refundAmount: 0,
+      repairNotes: "Compressor check",
+      status: "OPEN",
+      handledBy: "Shop Owner",
+      clientCreatedAt: Date.now() - 500,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    shopDoc.collection("returns_warranty").doc("rw-1").update({
+      status: "RESOLVED",
+      repairNotes: "Replaced relay",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // Reject invalid ClaimStatus enum
+  await assertFails(
+    shopDoc.collection("returns_warranty").doc("rw-1").update({
+      status: "INVALID_STATE",
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+
+  // Reject cross-user reads
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("shops").doc("shop-1").collection("purchases").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("shops").doc("shop-1").collection("returns_warranty").get()
+  );
+});
+
+

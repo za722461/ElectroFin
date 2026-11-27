@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.admin.*
 import com.example.data.local.*
 import com.example.data.preferences.AppLanguage
 import com.example.data.repository.CartItem
@@ -373,6 +374,126 @@ class ElectroPosBusinessLogicTest {
         assertNotEquals(en.reportTitle(ReportType.PROFIT_LOSS), ur.reportTitle(ReportType.PROFIT_LOSS))
         assertNotEquals(en.titleAiAssistant, ur.titleAiAssistant)
         assertNotEquals(en.aiAssistantBtn, ur.aiAssistantBtn)
-        assertTrue(ur.navDashboard.isNotBlank() && ur.sell.isNotBlank() && ur.confirmAndGenerateAgreement.isNotBlank() && ur.titleAiAssistant.isNotBlank())
+        assertNotEquals(en.adminPanelTitle, ur.adminPanelTitle)
+        assertNotEquals(en.adminOpenShopBtn, ur.adminOpenShopBtn)
+        assertNotEquals(en.portalLoginTitle, ur.portalLoginTitle)
+        assertTrue(ur.navDashboard.isNotBlank() && ur.sell.isNotBlank() && ur.confirmAndGenerateAgreement.isNotBlank() && ur.titleAiAssistant.isNotBlank() && ur.adminPanelTitle.isNotBlank())
+    }
+
+    @Test
+    fun `password hashing uses PBKDF2 and verifies valid vs wrong passwords`() {
+        val salt = SecurityUtils.generateSalt()
+        val hash = SecurityUtils.hashPassword("ShopSecret#99", salt)
+        assertTrue(hash.startsWith("v2$") || hash.startsWith("v1$"))
+        assertTrue(SecurityUtils.verifyPassword("ShopSecret#99", salt, hash))
+        assertFalse(SecurityUtils.verifyPassword("WrongPassword", salt, hash))
+        assertFalse(SecurityUtils.verifyPassword("", salt, hash))
+    }
+
+    @Test
+    fun `shop key codec roundtrips valid token and rejects tampered token`() {
+        val salt = SecurityUtils.generateSalt()
+        val hash = SecurityUtils.hashPassword("Pass1234", salt)
+        val original = ShopAccountEntity(
+            shopId = "shop_lahore_01",
+            shopName = "Lahore Mobile Center",
+            ownerName = "Bilal Ahmed",
+            ownerPhone = "03001234567",
+            loginEmail = "lahore.shop@gmail.com",
+            passwordSalt = salt,
+            passwordHash = hash,
+            currencySymbol = "Rs.",
+            isActive = true,
+            notes = "Main branch"
+        )
+        val token = ShopKeyCodec.encode(original)
+        assertTrue(token.startsWith("EPOS1:"))
+        val decoded = ShopKeyCodec.decode(token)
+        assertNotNull(decoded)
+        assertEquals(original.shopId, decoded!!.shopId)
+        assertEquals(original.shopName, decoded.shopName)
+        assertEquals(original.loginEmail, decoded.loginEmail)
+        assertTrue(SecurityUtils.verifyPassword("Pass1234", decoded.passwordSalt, decoded.passwordHash))
+
+        val tampered = token.dropLast(1) + if (token.last() == 'a') 'b' else 'a'
+        assertNull(ShopKeyCodec.decode(tampered))
+    }
+
+    @Test
+    fun `admin vault enforces exact shop gmail password and active status`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val vault = Room.inMemoryDatabaseBuilder(context, AdminVaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = vault.adminVaultDao()
+            val salt = SecurityUtils.generateSalt()
+            val activeShop = ShopAccountEntity(
+                shopId = "s_active",
+                shopName = "Active Shop",
+                ownerName = "Usman",
+                loginEmail = "active.shop@gmail.com",
+                passwordSalt = salt,
+                passwordHash = SecurityUtils.hashPassword("Open1234", salt),
+                isActive = true
+            )
+            val suspendedShop = ShopAccountEntity(
+                shopId = "s_suspended",
+                shopName = "Suspended Shop",
+                ownerName = "Tariq",
+                loginEmail = "suspended.shop@gmail.com",
+                passwordSalt = salt,
+                passwordHash = SecurityUtils.hashPassword("Open1234", salt),
+                isActive = false
+            )
+            dao.upsertShop(activeShop)
+            dao.upsertShop(suspendedShop)
+
+            val found = dao.findShopByEmail("ACTIVE.SHOP@gmail.com")
+            assertNotNull(found)
+            assertTrue(found!!.isActive)
+            assertTrue(SecurityUtils.verifyPassword("Open1234", found.passwordSalt, found.passwordHash))
+            assertFalse(SecurityUtils.verifyPassword("wrong", found.passwordSalt, found.passwordHash))
+
+            val foundSuspended = dao.findShopByEmail("suspended.shop@gmail.com")
+            assertNotNull(foundSuspended)
+            assertFalse(foundSuspended!!.isActive)
+        } finally {
+            vault.close()
+        }
+    }
+
+    @Test
+    fun `per-shop databases isolate products across shops`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbAName = "test_isolation_alpha.db"
+        val dbBName = "test_isolation_beta.db"
+        ElectroPosDatabase.closeAndDeleteShopDatabase(context, dbAName)
+        ElectroPosDatabase.closeAndDeleteShopDatabase(context, dbBName)
+
+        val dbA = ElectroPosDatabase.forShop(context, dbAName)
+        val dbB = ElectroPosDatabase.forShop(context, dbBName)
+        try {
+            PosRepository(dbA).saveProduct(
+                ProductEntity(
+                    name = "Shop A Exclusive TV",
+                    category = ProductCategory.LED_TVS,
+                    brand = "Sony",
+                    modelNumber = "X90",
+                    purchasePrice = 150000.0,
+                    wholesalePrice = 160000.0,
+                    retailPrice = 175000.0,
+                    installmentPrice = 200000.0,
+                    stockQty = 3
+                ),
+                null
+            ).getOrThrow()
+
+            assertEquals(1, dbA.productDao().getAllOnce().size)
+            assertEquals(0, dbB.productDao().getAllOnce().size)
+        } finally {
+            ElectroPosDatabase.closeAndDeleteShopDatabase(context, dbAName)
+            ElectroPosDatabase.closeAndDeleteShopDatabase(context, dbBName)
+        }
     }
 }

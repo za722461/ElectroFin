@@ -143,7 +143,10 @@ fun SettingsScreen(
     onUpdateOwnerPin: (String) -> Unit,
     onLoadSampleCatalog: () -> Unit,
     onExportBackup: (android.net.Uri) -> Unit,
-    onImportBackup: (android.net.Uri) -> Unit
+    onImportBackup: (android.net.Uri) -> Unit,
+    shopLoginEmail: String = "",
+    isAdminImpersonating: Boolean = false,
+    hasGoogleCloudSession: Boolean = false
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
@@ -260,7 +263,11 @@ fun SettingsScreen(
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                         Text(
-                                            text = if (googleEmail.isNotBlank()) googleEmail else s.googleSessionActive,
+                                            text = when {
+                                                hasGoogleCloudSession && googleEmail.isNotBlank() -> googleEmail
+                                                shopLoginEmail.isNotBlank() -> shopLoginEmail
+                                                else -> s.offlineMode
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -286,10 +293,16 @@ fun SettingsScreen(
                                         Text(s.restoreCloud)
                                     }
                                 }
-                                OutlinedButton(onClick = onSignOutGoogle, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = onSignOutGoogle,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("settings_sign_out_shop_button")
+                                ) {
                                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                                     Spacer(Modifier.width(6.dp))
-                                    Text(s.signOutGoogleAccount)
+                                    Text(if (isAdminImpersonating) s.adminBackToPanelBtn else s.signOutShopAccount)
                                 }
                             }
                         }

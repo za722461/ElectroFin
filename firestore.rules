@@ -178,8 +178,360 @@ service cloud.firestore {
              (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 200));
     }
 
+    function isValidShopAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.shopId) &&
+             data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 200 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 200 &&
+             data.loginEmail is string && data.loginEmail.size() >= 3 && data.loginEmail.size() <= 200 &&
+             data.passwordSalt is string && data.passwordSalt.size() >= 8 && data.passwordSalt.size() <= 128 &&
+             data.passwordHash is string && data.passwordHash.size() >= 16 && data.passwordHash.size() <= 256 &&
+             data.active is bool &&
+             (!('ownerPhone' in data) || (data.ownerPhone is string && data.ownerPhone.size() <= 64)) &&
+             (!('currencySymbol' in data) || (data.currencySymbol is string && data.currencySymbol.size() <= 16)) &&
+             (!('dbName' in data) || (data.dbName is string && data.dbName.size() <= 128)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('clientUpdatedAt' in data) || data.clientUpdatedAt is int);
+    }
+
+    function isValidAdminProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.profileId) &&
+             data.adminEmail is string && data.adminEmail.size() >= 3 && data.adminEmail.size() <= 200 &&
+             data.passwordSalt is string && data.passwordSalt.size() >= 8 && data.passwordSalt.size() <= 128 &&
+             data.passwordHash is string && data.passwordHash.size() >= 16 && data.passwordHash.size() <= 256 &&
+             (!('clientUpdatedAt' in data) || data.clientUpdatedAt is int);
+    }
+
+    function isValidPurchase(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 128 &&
+             data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 200 &&
+             data.totalAmount is number && data.totalAmount >= 0 &&
+             data.paidAmount is number && data.paidAmount >= 0 &&
+             data.purchaseDate is int &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 64)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 200));
+    }
+
+    function isValidSupplierPayment(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 200 &&
+             data.amount is number && data.amount >= 0 &&
+             data.paymentDate is int &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 64)) &&
+             (!('reference' in data) || (data.reference is string && data.reference.size() <= 200)) &&
+             (!('recordedBy' in data) || (data.recordedBy is string && data.recordedBy.size() <= 200));
+    }
+
+    function isValidReturnWarranty(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.uuid) &&
+             data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 200 &&
+             data.claimType is string && data.claimType.size() >= 1 && data.claimType.size() <= 64 &&
+             data.status is string && data.status in ['OPEN', 'IN_REPAIR', 'RESOLVED', 'REFUNDED'] &&
+             data.quantity is int && data.quantity >= 1 &&
+             (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 128)) &&
+             (!('serialOrImei' in data) || (data.serialOrImei is string && data.serialOrImei.size() <= 500)) &&
+             (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 200)) &&
+             (!('condition' in data) || (data.condition is string && data.condition.size() <= 64)) &&
+             (!('refundAmount' in data) || (data.refundAmount is number && data.refundAmount >= 0)) &&
+             (!('repairNotes' in data) || (data.repairNotes is string && data.repairNotes.size() <= 1000)) &&
+             (!('handledBy' in data) || (data.handledBy is string && data.handledBy.size() <= 200)) &&
+             (!('clientCreatedAt' in data) || data.clientCreatedAt is int);
+    }
+
     // --- USER-SCOPED SUBCOLLECTIONS ---
     match /users/{userId} {
+
+      match /admin_profile/{profileId} {
+        allow get, delete: if isOwner(userId) && isValidId(profileId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(profileId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().profileId == profileId &&
+                         incoming().keys().hasAll(['userId', 'profileId', 'adminEmail', 'passwordSalt', 'passwordHash', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'profileId', 'adminEmail', 'passwordSalt', 'passwordHash', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidAdminProfile(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(profileId) &&
+                         isValidAdminProfile(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().profileId == existing().profileId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['adminEmail', 'passwordSalt', 'passwordHash', 'clientUpdatedAt', 'updatedAt']);
+      }
+
+      match /shops/{shopId} {
+        allow get, delete: if isOwner(userId) && isValidId(shopId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(shopId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().shopId == shopId &&
+                         incoming().keys().hasAll(['userId', 'shopId', 'shopName', 'ownerName', 'loginEmail', 'passwordSalt', 'passwordHash', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'shopId', 'shopName', 'ownerName', 'ownerPhone', 'loginEmail', 'passwordSalt', 'passwordHash', 'currencySymbol', 'dbName', 'active', 'notes', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidShopAccount(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(shopId) &&
+                         isValidShopAccount(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().shopId == existing().shopId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'ownerName', 'ownerPhone', 'loginEmail', 'passwordSalt', 'passwordHash', 'currencySymbol', 'dbName', 'active', 'notes', 'clientUpdatedAt', 'updatedAt']);
+
+        match /products/{productId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(productId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(productId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == productId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'name', 'category', 'retailPrice', 'stockQty', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'name', 'category', 'brand', 'modelNumber', 'barcode', 'serialOrImei', 'variations', 'purchasePrice', 'wholesalePrice', 'retailPrice', 'installmentPrice', 'stockQty', 'minStockAlert', 'warrantyMonths', 'supplierName', 'description', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidProduct(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(productId) &&
+                           isValidProduct(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'brand', 'modelNumber', 'barcode', 'serialOrImei', 'variations', 'purchasePrice', 'wholesalePrice', 'retailPrice', 'installmentPrice', 'stockQty', 'minStockAlert', 'warrantyMonths', 'supplierName', 'description', 'clientUpdatedAt', 'updatedAt']);
+        }
+
+        match /customers/{customerId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(customerId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(customerId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == customerId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'name', 'mobile', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'name', 'fatherName', 'cnic', 'mobile', 'whatsapp', 'address', 'city', 'guarantorName', 'guarantorCnic', 'guarantorPhone', 'guarantorAddress', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidCustomer(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(customerId) &&
+                           isValidCustomer(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'fatherName', 'cnic', 'mobile', 'whatsapp', 'address', 'city', 'guarantorName', 'guarantorCnic', 'guarantorPhone', 'guarantorAddress', 'clientUpdatedAt', 'updatedAt']);
+        }
+
+        match /suppliers/{supplierId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(supplierId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(supplierId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == supplierId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'name', 'phone', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'name', 'contactPerson', 'phone', 'email', 'address', 'totalPurchased', 'totalPaid', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidSupplier(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(supplierId) &&
+                           isValidSupplier(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'contactPerson', 'phone', 'email', 'address', 'totalPurchased', 'totalPaid', 'clientUpdatedAt', 'updatedAt']);
+        }
+
+        match /sales/{saleId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(saleId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(saleId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == saleId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'invoiceNumber', 'saleType', 'grandTotal', 'paidAmount', 'saleDate', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'invoiceNumber', 'saleType', 'customerName', 'customerPhone', 'subtotal', 'discountAmount', 'grandTotal', 'paidAmount', 'remainingAmount', 'totalCost', 'profitAmount', 'paymentMethod', 'saleDate', 'cashierName', 'status', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidSale(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(saleId) &&
+                           isValidSale(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAmount', 'remainingAmount', 'updatedAt']);
+        }
+
+        match /installment_contracts/{contractId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(contractId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(contractId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == contractId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'invoiceNumber', 'customerName', 'customerPhone', 'productName', 'remainingAmount', 'status', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'invoiceNumber', 'customerName', 'customerFatherName', 'customerCnic', 'customerPhone', 'customerAddress', 'guarantorName', 'guarantorCnic', 'guarantorPhone', 'guarantorAddress', 'productName', 'productBrand', 'productModel', 'productSerialOrImei', 'productPurchasePrice', 'cashSalePrice', 'installmentSalePrice', 'specialDiscount', 'downPayment', 'advancePayment', 'remainingAmount', 'totalPaidTowardInstallments', 'numberOfInstallments', 'frequency', 'installmentAmount', 'lateFeePerDay', 'startDate', 'firstDueDate', 'status', 'agreementDate', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidInstallmentContract(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(contractId) &&
+                           isValidInstallmentContract(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['totalPaidTowardInstallments', 'status', 'updatedAt']);
+        }
+
+        match /installment_payments/{paymentId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(paymentId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(paymentId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == paymentId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'invoiceNumber', 'receiptNumber', 'amountPaid', 'paymentDate', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'invoiceNumber', 'receiptNumber', 'customerName', 'amountPaid', 'lateFeePaid', 'paymentMethod', 'paymentDate', 'collectedBy', 'notes', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidInstallmentPayment(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(paymentId) &&
+                           isValidInstallmentPayment(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt']);
+        }
+
+        match /expenses/{expenseId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(expenseId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(expenseId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == expenseId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'category', 'amount', 'expenseDate', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'category', 'amount', 'description', 'paymentMethod', 'expenseDate', 'recordedBy', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidExpense(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(expenseId) &&
+                           isValidExpense(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'description', 'paymentMethod', 'updatedAt']);
+        }
+
+        match /cashbook_entries/{entryId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(entryId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(entryId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == entryId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'entryDate', 'type', 'category', 'amount', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'entryDate', 'type', 'category', 'debitAccount', 'creditAccount', 'amount', 'paymentMethod', 'referenceId', 'description', 'createdBy', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidCashbookEntry(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(entryId) &&
+                           isValidCashbookEntry(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['description', 'updatedAt']);
+        }
+
+        match /purchases/{purchaseId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(purchaseId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(purchaseId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == purchaseId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'invoiceNumber', 'supplierName', 'totalAmount', 'paidAmount', 'purchaseDate', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'invoiceNumber', 'supplierName', 'totalAmount', 'paidAmount', 'paymentMethod', 'purchaseDate', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidPurchase(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(purchaseId) &&
+                           isValidPurchase(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'notes', 'updatedAt']);
+        }
+
+        match /supplier_payments/{paymentId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(paymentId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(paymentId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == paymentId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'supplierName', 'amount', 'paymentDate', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'supplierName', 'amount', 'paymentMethod', 'reference', 'paymentDate', 'recordedBy', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidSupplierPayment(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(paymentId) &&
+                           isValidSupplierPayment(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reference', 'updatedAt']);
+        }
+
+        match /returns_warranty/{claimId} {
+          allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(claimId);
+          allow list: if isOwner(userId) && isValidId(shopId);
+          allow create: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(claimId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().uuid == claimId &&
+                           incoming().keys().hasAll(['userId', 'uuid', 'productName', 'claimType', 'status', 'quantity', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'uuid', 'invoiceNumber', 'productName', 'serialOrImei', 'customerName', 'claimType', 'condition', 'quantity', 'refundAmount', 'repairNotes', 'status', 'handledBy', 'clientCreatedAt', 'createdAt', 'updatedAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           isValidReturnWarranty(incoming());
+          allow update: if isOwner(userId) && isValidId(shopId) &&
+                           isValidId(claimId) &&
+                           isValidReturnWarranty(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().uuid == existing().uuid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'repairNotes', 'updatedAt']);
+        }
+      }
 
       match /products/{productId} {
         allow get, delete: if isOwner(userId) && isValidId(productId);

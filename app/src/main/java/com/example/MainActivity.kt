@@ -7,25 +7,30 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.admin.AdminViewModel
+import com.example.admin.PortalSession
+import com.example.admin.ShopAccountEntity
 import com.example.ai.configureAppCheck
 import com.example.auth.authStateFlow
-import com.example.auth.signOutGoogle
 import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.BusinessSettings
 import com.example.ui.ElectroPosViewModel
@@ -78,103 +83,183 @@ class MainActivity : ComponentActivity() {
             val firebaseConfigured = app.isFirebaseConfigured
             val firebaseUser by remember(firebaseConfigured) {
                 if (firebaseConfigured) Firebase.auth.authStateFlow() else kotlinx.coroutines.flow.flowOf(null)
-            }.collectAsStateWithLifecycle(initialValue = if (firebaseConfigured) runCatching { Firebase.auth.currentUser }.getOrNull() else null)
-            var offlineLocalUnlocked by remember { mutableStateOf(false) }
+            }.collectAsStateWithLifecycle(
+                initialValue = if (firebaseConfigured) runCatching { Firebase.auth.currentUser }.getOrNull() else null
+            )
+
+            val adminViewModel: AdminViewModel = viewModel()
+            val portalSession by adminViewModel.portalSession.collectAsStateWithLifecycle()
+            val adminUiState by adminViewModel.uiState.collectAsStateWithLifecycle()
 
             val activeStrings = remember(rootSettings.language) { stringsFor(rootSettings.language) }
             val layoutDir = if (rootSettings.language == AppLanguage.URDU) LayoutDirection.Rtl else LayoutDirection.Ltr
+
+            val uid = firebaseUser?.uid ?: ""
+            val googleEmail = firebaseUser?.email ?: ""
 
             CompositionLocalProvider(
                 LocalAppStrings provides activeStrings,
                 LocalLayoutDirection provides layoutDir
             ) {
-                val user = firebaseUser
-                if (user == null && (!offlineLocalUnlocked || firebaseConfigured)) {
-                    ElectroPosTheme(themeMode = rootSettings.themeMode) {
-                        GoogleAuthScreen(
-                            currentLanguage = rootSettings.language,
-                            onSelectLanguage = { lang ->
-                                rootScope.launch { app.preferences.setLanguage(lang) }
-                            },
-                            isFirebaseConfigured = firebaseConfigured,
-                            onContinueOfflineLocal = { offlineLocalUnlocked = true },
-                            onAuthSuccess = {}
-                        )
-                    }
-                } else {
-                    val uid = user?.uid ?: ""
-                    val email = user?.email ?: if (firebaseConfigured) "" else activeStrings.offlineMode
-                    key(uid) {
-                        val viewModel: ElectroPosViewModel = viewModel(
-                            key = uid.ifBlank { "offline_owner" },
-                            factory = ElectroPosViewModel.Factory(app, uid, email)
-                        )
-                        val state by viewModel.uiState.collectAsStateWithLifecycle()
-                        val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
-                        val cashReceipt by viewModel.lastCashSaleReceipt.collectAsStateWithLifecycle()
-                        val agreement by viewModel.lastInstallmentAgreement.collectAsStateWithLifecycle()
-                        val instReceipt by viewModel.lastInstallmentReceipt.collectAsStateWithLifecycle()
-
-                        val snackbarHostState = remember { SnackbarHostState() }
-                        LaunchedEffect(Unit) {
-                            viewModel.snackbarMessage.collect { msg ->
-                                snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
-                            }
-                        }
-
-                        ElectroPosTheme(themeMode = state.settings.themeMode) {
-                            val activeUser = state.activeUser
-                            if (activeUser == null) {
-                                Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
-                                    Box(Modifier.padding(innerPadding)) {
-                                        AuthPinScreen(
-                                            users = state.users,
-                                            businessName = state.settings.businessName,
-                                            isOnline = state.isOnline,
-                                            currentLanguage = state.settings.language,
-                                            onSelectLanguage = { viewModel.setLanguage(it) },
-                                            onLogin = { owner, pin, cb -> viewModel.loginWithPin(owner, pin, cb) }
-                                        )
-                                    }
+                when (val session = portalSession) {
+                    is PortalSession.LoggedOut -> {
+                        ElectroPosTheme(themeMode = rootSettings.themeMode) {
+                            PortalAuthScreen(
+                                uiState = adminUiState,
+                                currentLanguage = rootSettings.language,
+                                onSelectLanguage = { lang ->
+                                    rootScope.launch { app.preferences.setLanguage(lang) }
+                                },
+                                onLogin = { email, password, onError ->
+                                    adminViewModel.loginWithEmailPassword(email, password, onError)
+                                },
+                                onSetupAdmin = { email, password, confirm, onError ->
+                                    adminViewModel.setupSuperAdmin(email, password, confirm, onError)
+                                },
+                                onActivateShopKey = { rawKey, onSuccess, onError ->
+                                    adminViewModel.activateShopKey(rawKey, onSuccess, onError)
                                 }
-                            } else {
-                                MainAppShell(
-                                    viewModel = viewModel,
-                                    state = state,
-                                    metrics = metrics,
-                                    snackbarHostState = snackbarHostState,
-                                    isFirebaseConfigured = firebaseConfigured,
-                                    onExitOfflineLocal = { offlineLocalUnlocked = false }
+                            )
+                        }
+                    }
+
+                    is PortalSession.SuperAdmin -> {
+                        ElectroPosTheme(themeMode = rootSettings.themeMode) {
+                            AdminPanelScreen(
+                                uiState = adminUiState,
+                                adminMessages = adminViewModel.adminMessages,
+                                currentLanguage = rootSettings.language,
+                                onSelectLanguage = { lang ->
+                                    rootScope.launch { app.preferences.setLanguage(lang) }
+                                },
+                                isFirebaseConfigured = firebaseConfigured,
+                                firebaseUid = uid,
+                                googleEmail = googleEmail,
+                                onCreateOrUpdateShop = { editing, name, owner, phone, email, pass, curr, notes, onOk, onErr ->
+                                    adminViewModel.createOrUpdateShop(
+                                        editingShop = editing,
+                                        shopName = name,
+                                        ownerName = owner,
+                                        ownerPhone = phone,
+                                        loginEmail = email,
+                                        rawPassword = pass,
+                                        currencySymbol = curr,
+                                        notes = notes,
+                                        onSuccess = onOk,
+                                        onError = onErr
+                                    )
+                                },
+                                onToggleShopActive = { adminViewModel.toggleShopActive(it) },
+                                onDeleteShop = { adminViewModel.deleteShop(it) },
+                                onEnterShopAsAdmin = { adminViewModel.enterShopAsAdmin(it) },
+                                onUpdateAdminCredentials = { curPass, newEmail, newPass, onOk, onErr ->
+                                    adminViewModel.updateAdminCredentials(curPass, newEmail, newPass, onOk, onErr)
+                                },
+                                onSyncAllShopsToCloud = { adminViewModel.syncAllShopsToCloud(it) },
+                                onRestoreAllShopsFromCloud = { adminViewModel.restoreAllShopsFromCloud(it) },
+                                onCloudConnected = { adminViewModel.onCloudConnected() },
+                                onLogout = { adminViewModel.logoutToLoginScreen() }
+                            )
+                        }
+                    }
+
+                    is PortalSession.ShopSession -> {
+                        val shop = session.shop
+                        val isAdminImpersonating = session.isAdminImpersonating
+                        key(shop.shopId) {
+                            val viewModel: ElectroPosViewModel = viewModel(
+                                key = "shop_${shop.shopId}",
+                                factory = ElectroPosViewModel.Factory(
+                                    app = app,
+                                    shop = shop,
+                                    firebaseUid = uid,
+                                    googleEmail = googleEmail,
+                                    autoUnlockOwner = true
                                 )
+                            )
+                            LaunchedEffect(shop.shopId, isAdminImpersonating) {
+                                viewModel.unlockDefaultOwnerIfNeeded()
                             }
 
-                            cashReceipt?.let { (sale, items) ->
-                                CashReceiptDialog(
-                                    settings = state.settings,
-                                    sale = sale,
-                                    items = items,
-                                    onNotify = { viewModel.emitMessage(it) },
-                                    onDismiss = { viewModel.clearLastCashReceipt() }
-                                )
+                            val state by viewModel.uiState.collectAsStateWithLifecycle()
+                            val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
+                            val cashReceipt by viewModel.lastCashSaleReceipt.collectAsStateWithLifecycle()
+                            val agreement by viewModel.lastInstallmentAgreement.collectAsStateWithLifecycle()
+                            val instReceipt by viewModel.lastInstallmentReceipt.collectAsStateWithLifecycle()
+
+                            val snackbarHostState = remember { SnackbarHostState() }
+                            LaunchedEffect(shop.shopId) {
+                                viewModel.snackbarMessage.collect { msg ->
+                                    snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+                                }
                             }
 
-                            agreement?.let { (contract, schedules) ->
-                                InstallmentAgreementDialog(
-                                    settings = state.settings,
-                                    contract = contract,
-                                    schedules = schedules,
-                                    onDismiss = { viewModel.clearLastAgreement() }
-                                )
+                            val syncedLanguageSettings = remember(state.settings, rootSettings.language) {
+                                state.settings.copy(language = rootSettings.language)
+                            }
+                            val onLanguageChangeGlobal: (AppLanguage) -> Unit = { lang ->
+                                rootScope.launch { app.preferences.setLanguage(lang) }
+                                viewModel.setLanguage(lang)
                             }
 
-                            instReceipt?.let { (contract, payment) ->
-                                InstallmentPaymentReceiptDialog(
-                                    settings = state.settings,
-                                    contract = contract,
-                                    payment = payment,
-                                    onNotify = { viewModel.emitMessage(it) },
-                                    onDismiss = { viewModel.clearLastInstallmentReceipt() }
-                                )
+                            ElectroPosTheme(themeMode = state.settings.themeMode) {
+                                val activeUser = state.activeUser
+                                if (activeUser == null) {
+                                    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
+                                        Box(Modifier.padding(innerPadding)) {
+                                            AuthPinScreen(
+                                                users = state.users,
+                                                businessName = state.settings.businessName,
+                                                isOnline = state.isOnline,
+                                                currentLanguage = rootSettings.language,
+                                                onSelectLanguage = onLanguageChangeGlobal,
+                                                onLogin = { owner, pin, cb -> viewModel.loginWithPin(owner, pin, cb) }
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    MainAppShell(
+                                        viewModel = viewModel,
+                                        state = state.copy(settings = syncedLanguageSettings),
+                                        metrics = metrics,
+                                        snackbarHostState = snackbarHostState,
+                                        isFirebaseConfigured = firebaseConfigured,
+                                        shop = shop,
+                                        isAdminImpersonating = isAdminImpersonating,
+                                        onLanguageChangeGlobal = onLanguageChangeGlobal,
+                                        onBackToAdmin = { adminViewModel.exitImpersonationToAdmin() },
+                                        onSignOutShop = { adminViewModel.logoutToLoginScreen() }
+                                    )
+                                }
+
+                                cashReceipt?.let { (sale, items) ->
+                                    CashReceiptDialog(
+                                        settings = syncedLanguageSettings,
+                                        sale = sale,
+                                        items = items,
+                                        onNotify = { viewModel.emitMessage(it) },
+                                        onDismiss = { viewModel.clearLastCashReceipt() }
+                                    )
+                                }
+
+                                agreement?.let { (contract, schedules) ->
+                                    InstallmentAgreementDialog(
+                                        settings = syncedLanguageSettings,
+                                        contract = contract,
+                                        schedules = schedules,
+                                        onDismiss = { viewModel.clearLastAgreement() }
+                                    )
+                                }
+
+                                instReceipt?.let { (contract, payment) ->
+                                    InstallmentPaymentReceiptDialog(
+                                        settings = syncedLanguageSettings,
+                                        contract = contract,
+                                        payment = payment,
+                                        onNotify = { viewModel.emitMessage(it) },
+                                        onDismiss = { viewModel.clearLastInstallmentReceipt() }
+                                    )
+                                }
                             }
                         }
                     }
@@ -191,16 +276,19 @@ private fun MainAppShell(
     metrics: com.example.ui.DashboardMetrics,
     snackbarHostState: SnackbarHostState,
     isFirebaseConfigured: Boolean,
-    onExitOfflineLocal: () -> Unit
+    shop: ShopAccountEntity,
+    isAdminImpersonating: Boolean,
+    onLanguageChangeGlobal: (AppLanguage) -> Unit,
+    onBackToAdmin: () -> Unit,
+    onSignOutShop: () -> Unit
 ) {
     val s = LocalAppStrings.current
     val navController = rememberNavController()
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(navController.context) { CredentialManager.create(navController.context) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: AppRoutes.DASHBOARD
     var preselectedInstallmentProductId by remember { mutableStateOf<Long?>(null) }
     var installmentLaunchKey by remember { mutableIntStateOf(0) }
+    var showSessionOptionsDialog by remember { mutableStateOf(false) }
 
     val primaryTabs = remember(s) {
         listOf(
@@ -266,21 +354,71 @@ private fun MainAppShell(
                 modifier = Modifier.weight(1f),
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
-                    PosTopBar(
-                        title = screenTitle,
-                        activeUser = state.activeUser,
-                        isOnline = state.isOnline,
-                        pendingSyncCount = state.pendingSyncCount,
-                        onSyncClick = { viewModel.triggerSync() },
-                        onLogoutClick = { viewModel.logout() },
-                        navigationIcon = if (!isPrimaryTab) {
-                            {
-                                IconButton(onClick = { navController.popBackStack() }) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.navigateBack)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        PosTopBar(
+                            title = screenTitle,
+                            activeUser = state.activeUser,
+                            isOnline = state.isOnline,
+                            pendingSyncCount = state.pendingSyncCount,
+                            onSyncClick = { viewModel.triggerSync() },
+                            onLogoutClick = { showSessionOptionsDialog = true },
+                            navigationIcon = if (!isPrimaryTab) {
+                                {
+                                    IconButton(onClick = { navController.popBackStack() }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.navigateBack)
+                                    }
+                                }
+                            } else null
+                        )
+                        if (isAdminImpersonating) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AdminPanelSettings,
+                                            contentDescription = s.adminModeBannerPrefix,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "${s.adminModeBannerPrefix}: ${shop.shopName}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = onBackToAdmin,
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("admin_back_to_panel_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = s.adminBackToPanelBtn,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(s.adminBackToPanelBtn)
+                                    }
                                 }
                             }
-                        } else null
-                    )
+                        }
+                    }
                 },
                 bottomBar = {
                     if (!useRail) {
@@ -385,7 +523,7 @@ private fun MainAppShell(
                     composable(AppRoutes.MORE) {
                         MoreHubScreen(
                             currentLanguage = state.settings.language,
-                            onSelectLanguage = { viewModel.setLanguage(it) },
+                            onSelectLanguage = onLanguageChangeGlobal,
                             onNavigateRoute = { navigateTo(it) }
                         )
                     }
@@ -472,23 +610,22 @@ private fun MainAppShell(
                             auditLogs = state.auditLogs,
                             syncHistory = state.syncHistory,
                             onThemeChange = { viewModel.setThemeMode(it) },
-                            onLanguageChange = { viewModel.setLanguage(it) },
+                            onLanguageChange = onLanguageChangeGlobal,
                             onSaveProfile = { n, t, p, a, c, terms -> viewModel.updateBusinessProfile(n, t, p, a, c, terms) },
                             onSetPrinter = { w, mac, name -> viewModel.setPrinterConfig(w, mac, name) },
                             onSaveSyncConfig = { url, tok, auto -> viewModel.setSyncConfig(url, tok, auto) },
                             onTriggerSync = { viewModel.triggerSync() },
                             onPullFromCloud = { viewModel.pullFromCloud() },
                             onSignOutGoogle = {
-                                if (isFirebaseConfigured) {
-                                    signOutGoogle(credentialManager, scope)
-                                } else {
-                                    onExitOfflineLocal()
-                                }
+                                if (isAdminImpersonating) onBackToAdmin() else onSignOutShop()
                             },
                             onUpdateOwnerPin = { pin -> viewModel.updateOwnerPin(pin) },
                             onLoadSampleCatalog = { viewModel.loadSampleCatalog() },
                             onExportBackup = { uri -> viewModel.exportBackup(navController.context, uri) },
-                            onImportBackup = { uri -> viewModel.importBackup(navController.context, uri) }
+                            onImportBackup = { uri -> viewModel.importBackup(navController.context, uri) },
+                            shopLoginEmail = shop.loginEmail,
+                            isAdminImpersonating = isAdminImpersonating,
+                            hasGoogleCloudSession = state.firebaseUid.isNotBlank()
                         )
                     }
                     composable(AppRoutes.AI_ASSISTANT) {
@@ -501,5 +638,74 @@ private fun MainAppShell(
                 }
             }
         }
+    }
+
+    if (showSessionOptionsDialog) {
+        AlertDialog(
+            onDismissRequest = { showSessionOptionsDialog = false },
+            icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text(shop.shopName) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = shop.loginEmail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (isAdminImpersonating) {
+                        Button(
+                            onClick = {
+                                showSessionOptionsDialog = false
+                                onBackToAdmin()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("session_dialog_back_to_admin_button")
+                        ) {
+                            Icon(Icons.Filled.AdminPanelSettings, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(s.adminBackToPanelBtn)
+                        }
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            showSessionOptionsDialog = false
+                            viewModel.logout()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("session_dialog_lock_pin_button")
+                    ) {
+                        Icon(Icons.Filled.Pin, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.lockStaffPin)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showSessionOptionsDialog = false
+                            onSignOutShop()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("session_dialog_sign_out_shop_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.signOutShopAccount)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showSessionOptionsDialog = false },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text(s.cancel)
+                }
+            }
+        )
     }
 }

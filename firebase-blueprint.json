@@ -202,40 +202,161 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "uuid", "entryDate", "type", "category", "amount", "createdAt", "updatedAt"]
+    },
+    "ShopAccount": {
+      "title": "ShopAccount",
+      "description": "Shop account provisioned and controlled by the Super Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "shopName": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "ownerPhone": { "type": "string" },
+        "loginEmail": { "type": "string" },
+        "passwordSalt": { "type": "string" },
+        "passwordHash": { "type": "string" },
+        "currencySymbol": { "type": "string" },
+        "dbName": { "type": "string" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "shopId", "shopName", "ownerName", "loginEmail", "passwordSalt", "passwordHash", "active", "createdAt", "updatedAt"]
+    },
+    "AdminProfile": {
+      "title": "AdminProfile",
+      "description": "Super Admin credentials and portal metadata stored securely in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "profileId": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "passwordSalt": { "type": "string" },
+        "passwordHash": { "type": "string" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "profileId", "adminEmail", "passwordSalt", "passwordHash", "createdAt", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Stock purchase invoice from a supplier.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "uuid": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "supplierName": { "type": "string" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "purchaseDate": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "uuid", "invoiceNumber", "supplierName", "totalAmount", "paidAmount", "purchaseDate", "createdAt", "updatedAt"]
+    },
+    "SupplierPayment": {
+      "title": "SupplierPayment",
+      "description": "Payment made to a supplier.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "uuid": { "type": "string" },
+        "supplierName": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "reference": { "type": "string" },
+        "paymentDate": { "type": "integer" },
+        "recordedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "uuid", "supplierName", "amount", "paymentDate", "createdAt", "updatedAt"]
+    },
+    "ReturnWarranty": {
+      "title": "ReturnWarranty",
+      "description": "Product return, exchange, warranty claim, or repair log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "uuid": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "productName": { "type": "string" },
+        "serialOrImei": { "type": "string" },
+        "customerName": { "type": "string" },
+        "claimType": { "type": "string" },
+        "condition": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "refundAmount": { "type": "number" },
+        "repairNotes": { "type": "string" },
+        "status": { "type": "string" },
+        "handledBy": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "uuid", "productName", "claimType", "status", "quantity", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
-    "/users/{userId}/products/{productId}": {
+    "/users/{userId}/admin_profile/{profileId}": {
+      "schema": { "$ref": "#/entities/AdminProfile" },
+      "description": "Super Admin account credentials and metadata."
+    },
+    "/users/{userId}/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/ShopAccount" },
+      "description": "Super Admin managed shop registry."
+    },
+    "/users/{userId}/shops/{shopId}/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
-      "description": "Shop owner's synced product catalog."
+      "description": "Shop synced product catalog."
     },
-    "/users/{userId}/customers/{customerId}": {
+    "/users/{userId}/shops/{shopId}/customers/{customerId}": {
       "schema": { "$ref": "#/entities/Customer" },
-      "description": "Shop owner's synced customer & KYC records."
+      "description": "Shop synced customer & KYC records."
     },
-    "/users/{userId}/suppliers/{supplierId}": {
+    "/users/{userId}/shops/{shopId}/suppliers/{supplierId}": {
       "schema": { "$ref": "#/entities/Supplier" },
-      "description": "Shop owner's synced suppliers."
+      "description": "Shop synced suppliers."
     },
-    "/users/{userId}/sales/{saleId}": {
+    "/users/{userId}/shops/{shopId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Shop synced stock purchases."
+    },
+    "/users/{userId}/shops/{shopId}/supplier_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/SupplierPayment" },
+      "description": "Shop synced supplier payments."
+    },
+    "/users/{userId}/shops/{shopId}/sales/{saleId}": {
       "schema": { "$ref": "#/entities/Sale" },
-      "description": "Shop owner's synced sales invoices."
+      "description": "Shop synced sales invoices."
     },
-    "/users/{userId}/installment_contracts/{contractId}": {
+    "/users/{userId}/shops/{shopId}/installment_contracts/{contractId}": {
       "schema": { "$ref": "#/entities/InstallmentContract" },
-      "description": "Shop owner's synced installment contracts."
+      "description": "Shop synced installment contracts."
     },
-    "/users/{userId}/installment_payments/{paymentId}": {
+    "/users/{userId}/shops/{shopId}/installment_payments/{paymentId}": {
       "schema": { "$ref": "#/entities/InstallmentPayment" },
-      "description": "Shop owner's synced installment payment receipts."
+      "description": "Shop synced installment payment receipts."
     },
-    "/users/{userId}/expenses/{expenseId}": {
+    "/users/{userId}/shops/{shopId}/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/Expense" },
-      "description": "Shop owner's synced operating expenses."
+      "description": "Shop synced operating expenses."
     },
-    "/users/{userId}/cashbook_entries/{entryId}": {
+    "/users/{userId}/shops/{shopId}/cashbook_entries/{entryId}": {
       "schema": { "$ref": "#/entities/CashbookEntry" },
-      "description": "Shop owner's synced double-entry cashbook records."
+      "description": "Shop synced double-entry cashbook records."
+    },
+    "/users/{userId}/shops/{shopId}/returns_warranty/{claimId}": {
+      "schema": { "$ref": "#/entities/ReturnWarranty" },
+      "description": "Shop synced returns and warranty claims."
     }
   }
 }

@@ -417,6 +417,54 @@ interface AppStrings {
     val aiThinking: String
     val aiShareReply: String
 
+    // Portal Auth & Super Admin Panel
+    val portalLoginTitle: String
+    val portalLoginSubtitle: String
+    val portalEmailLabel: String
+    val portalPasswordLabel: String
+    val portalSignInBtn: String
+    val portalAdminSetupBtn: String
+    val portalAdminSetupTitle: String
+    val portalAdminSetupDesc: String
+    val portalConfirmPasswordLabel: String
+    val portalCreateAdminBtn: String
+    val portalActivateKeyBtn: String
+    val portalActivateKeyTitle: String
+    val portalActivateKeyDesc: String
+    val portalShopKeyHint: String
+    val portalImportKeyBtn: String
+    val adminPanelTitle: String
+    val adminCreateShopBtn: String
+    val adminTotalShops: String
+    val adminActiveShops: String
+    val adminSuspendedShops: String
+    val adminSearchShopsHint: String
+    val adminOpenShopBtn: String
+    val adminShareKeyBtn: String
+    val adminEditShopBtn: String
+    val adminSuspendShop: String
+    val adminActivateShop: String
+    val adminDeleteShop: String
+    val adminDeleteShopConfirm: String
+    val adminModeBannerPrefix: String
+    val adminBackToPanelBtn: String
+    val adminCloudSyncTitle: String
+    val adminConnectCloudBtn: String
+    val adminSyncAllShopsBtn: String
+    val adminRestoreShopsBtn: String
+    val adminSecuritySettings: String
+    val adminShopNameLabel: String
+    val adminOwnerNameLabel: String
+    val adminOwnerPhoneLabel: String
+    val adminAssignGmailLabel: String
+    val adminAssignPasswordLabel: String
+    val adminAssignNewPasswordOpt: String
+    val adminNotesLabel: String
+    val adminNoShopsTitle: String
+    val adminNoShopsDesc: String
+    val signOutShopAccount: String
+    val lockStaffPin: String
+
     fun categoryLabel(cat: ProductCategory): String = when (language) {
         AppLanguage.ENGLISH -> cat.displayName
         AppLanguage.URDU -> when (cat) {
@@ -991,6 +1039,53 @@ object EnglishStrings : AppStrings {
     override val aiClearChat = "Clear"
     override val aiThinking = "Gemini is thinking..."
     override val aiShareReply = "Share"
+
+    override val portalLoginTitle = "ElectroPOS Access Portal"
+    override val portalLoginSubtitle = "Sign in with the Gmail & Password assigned by your Admin"
+    override val portalEmailLabel = "Gmail / Email Address"
+    override val portalPasswordLabel = "Password"
+    override val portalSignInBtn = "Open Account"
+    override val portalAdminSetupBtn = "First-Time Admin Setup"
+    override val portalAdminSetupTitle = "Create Super Admin Account"
+    override val portalAdminSetupDesc = "Set your master Gmail and password to control all shops, create shop accounts, and manage everything."
+    override val portalConfirmPasswordLabel = "Confirm Password"
+    override val portalCreateAdminBtn = "Create Admin & Open Panel"
+    override val portalActivateKeyBtn = "Have a Shop Key from Admin?"
+    override val portalActivateKeyTitle = "Activate Shop Account"
+    override val portalActivateKeyDesc = "Paste the Shop Key shared by your Admin, then sign in using your Gmail and Password."
+    override val portalShopKeyHint = "Paste EPOS1:... key here"
+    override val portalImportKeyBtn = "Activate Shop"
+    override val adminPanelTitle = "Super Admin Panel"
+    override val adminCreateShopBtn = "+ Create Shop"
+    override val adminTotalShops = "Total Shops"
+    override val adminActiveShops = "Active"
+    override val adminSuspendedShops = "Suspended"
+    override val adminSearchShopsHint = "Search shop, owner, phone, or Gmail..."
+    override val adminOpenShopBtn = "Open & Control Shop"
+    override val adminShareKeyBtn = "Shop Key"
+    override val adminEditShopBtn = "Edit / Password"
+    override val adminSuspendShop = "Suspend"
+    override val adminActivateShop = "Activate"
+    override val adminDeleteShop = "Delete"
+    override val adminDeleteShopConfirm = "Permanently delete this shop account and all its local inventory, sales, and installment records?"
+    override val adminModeBannerPrefix = "ADMIN CONTROL"
+    override val adminBackToPanelBtn = "Back to Admin"
+    override val adminCloudSyncTitle = "Admin Cloud Backup & Sync"
+    override val adminConnectCloudBtn = "Link Google Cloud Backup"
+    override val adminSyncAllShopsBtn = "Sync All Shops"
+    override val adminRestoreShopsBtn = "Restore All Shops"
+    override val adminSecuritySettings = "Admin Account Security"
+    override val adminShopNameLabel = "Shop Name *"
+    override val adminOwnerNameLabel = "Owner Name *"
+    override val adminOwnerPhoneLabel = "Owner Phone"
+    override val adminAssignGmailLabel = "Shop Login Gmail *"
+    override val adminAssignPasswordLabel = "Shop Password * (min 4 chars)"
+    override val adminAssignNewPasswordOpt = "New Password (leave blank to keep current)"
+    override val adminNotesLabel = "Admin Notes (Optional)"
+    override val adminNoShopsTitle = "No Shop Accounts Yet"
+    override val adminNoShopsDesc = "Tap '+ Create Shop' to assign a Gmail and password for any shopkeeper. Without your credentials, no shop can open."
+    override val signOutShopAccount = "Sign Out Shop Account"
+    override val lockStaffPin = "Lock Screen (PIN)"
 }
 
 object UrduStrings : AppStrings {
@@ -1366,6 +1461,53 @@ object UrduStrings : AppStrings {
     override val aiClearChat = "صاف کریں"
     override val aiThinking = "Gemini جواب تیار کر رہا ہے..."
     override val aiShareReply = "شیئر کریں"
+
+    override val portalLoginTitle = "الیکٹرو پوس لاگ ان پورٹل"
+    override val portalLoginSubtitle = "اپنی دکان کھولنے کے لیے ایڈمن کا دیا ہوا جی میل اور پاس ورڈ درج کریں"
+    override val portalEmailLabel = "جی میل / ای میل"
+    override val portalPasswordLabel = "پاس ورڈ"
+    override val portalSignInBtn = "اکاؤنٹ کھولیں"
+    override val portalAdminSetupBtn = "پہلی بار ایڈمن سیٹ اپ"
+    override val portalAdminSetupTitle = "سپر ایڈمن اکاؤنٹ بنائیں"
+    override val portalAdminSetupDesc = "تمام دکانوں کا کنٹرول، نئی دکان کا اکاؤنٹ بنانے اور مکمل انتظام کے لیے اپنا ایڈمن جی میل اور پاس ورڈ سیٹ کریں۔"
+    override val portalConfirmPasswordLabel = "پاس ورڈ کی تصدیق"
+    override val portalCreateAdminBtn = "ایڈمن بنائیں اور پینل کھولیں"
+    override val portalActivateKeyBtn = "ایڈمن سے شاپ کی (Key) ملی ہے؟"
+    override val portalActivateKeyTitle = "دکان اکاؤنٹ فعال کریں"
+    override val portalActivateKeyDesc = "ایڈمن کی بھیجی ہوئی شاپ کی (EPOS1:...) پیسٹ کریں، پھر اپنے جی میل اور پاس ورڈ سے لاگ ان کریں۔"
+    override val portalShopKeyHint = "EPOS1:... کی یہاں پیسٹ کریں"
+    override val portalImportKeyBtn = "دکان فعال کریں"
+    override val adminPanelTitle = "سپر ایڈمن پینل"
+    override val adminCreateShopBtn = "+ نئی دکان بنائیں"
+    override val adminTotalShops = "کل دکانیں"
+    override val adminActiveShops = "فعال"
+    override val adminSuspendedShops = "بند / معطل"
+    override val adminSearchShopsHint = "دکان، مالک، فون یا جی میل تلاش کریں..."
+    override val adminOpenShopBtn = "دکان کھولیں / کنٹرول کریں"
+    override val adminShareKeyBtn = "شاپ کی"
+    override val adminEditShopBtn = "ترمیم / پاس ورڈ"
+    override val adminSuspendShop = "بند کریں"
+    override val adminActivateShop = "چالو کریں"
+    override val adminDeleteShop = "حذف کریں"
+    override val adminDeleteShopConfirm = "کیا آپ واقعی اس دکان کا اکاؤنٹ اور اس کا تمام اسٹاک، فروخت اور اقساط کا ریکارڈ مستقل طور پر حذف کرنا چاہتے ہیں؟"
+    override val adminModeBannerPrefix = "ایڈمن کنٹرول"
+    override val adminBackToPanelBtn = "ایڈمن پینل"
+    override val adminCloudSyncTitle = "ایڈمن کلاؤڈ بیک اپ اور سنک"
+    override val adminConnectCloudBtn = "گوگل کلاؤڈ بیک اپ جوڑیں"
+    override val adminSyncAllShopsBtn = "تمام دکانیں سنک کریں"
+    override val adminRestoreShopsBtn = "تمام دکانیں بحال کریں"
+    override val adminSecuritySettings = "ایڈمن اکاؤنٹ سیکیورٹی"
+    override val adminShopNameLabel = "دکان کا نام *"
+    override val adminOwnerNameLabel = "مالک کا نام *"
+    override val adminOwnerPhoneLabel = "مالک کا فون"
+    override val adminAssignGmailLabel = "دکان کا لاگ ان جی میل *"
+    override val adminAssignPasswordLabel = "دکان کا پاس ورڈ * (کم از کم 4 حروف)"
+    override val adminAssignNewPasswordOpt = "نیا پاس ورڈ (پرانا رکھنے کے لیے خالی چھوڑ دیں)"
+    override val adminNotesLabel = "ایڈمن نوٹ (اختیاری)"
+    override val adminNoShopsTitle = "ابھی کوئی دکان نہیں بنی"
+    override val adminNoShopsDesc = "کسی بھی دکاندار کو جی میل اور پاس ورڈ دینے کے لیے '+ نئی دکان بنائیں' پر کلک کریں۔ اس کے بغیر کوئی دکان نہیں کھلے گی۔"
+    override val signOutShopAccount = "دکان اکاؤنٹ لاگ آؤٹ کریں"
+    override val lockStaffPin = "اسکرین لاک (PIN)"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

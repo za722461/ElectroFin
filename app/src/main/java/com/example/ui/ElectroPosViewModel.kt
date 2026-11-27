@@ -96,7 +96,8 @@ class ElectroPosViewModel(
     private val connectivity: ConnectivityObserver,
     private val syncManager: SyncManager,
     private val firebaseUid: String = "",
-    private val googleEmail: String = ""
+    private val googleEmail: String = "",
+    private val autoUnlockOwner: Boolean = true
 ) : ViewModel() {
 
     private val _cart = MutableStateFlow<List<CartItem>>(emptyList())
@@ -201,6 +202,14 @@ class ElectroPosViewModel(
     init {
         viewModelScope.launch {
             db.ensureDefaultUsersSeeded()
+            if (autoUnlockOwner) {
+                val currentSettings = prefs.settingsFlow.first()
+                if (currentSettings.activeUserId <= 0L) {
+                    db.securityAdminDao().getUsersOnce().firstOrNull { it.isActive }?.let { owner ->
+                        prefs.setActiveUserId(owner.id)
+                    }
+                }
+            }
             val localEmpty = db.productDao().getAllOnce().isEmpty() && db.saleDao().getAllSalesOnce().isEmpty()
             if (localEmpty && firebaseUid.isNotBlank() && connectivity.isOnline.value) {
                 syncManager.pullFromCloudFirestore(firebaseUid)
@@ -265,6 +274,18 @@ class ElectroPosViewModel(
             val current = uiState.value.activeUser
             repo.logAudit(current, "LOGOUT", "Auth", "${current?.fullName ?: "User"} signed out")
             prefs.setActiveUserId(-1L)
+        }
+    }
+
+    fun unlockDefaultOwnerIfNeeded() {
+        viewModelScope.launch {
+            db.ensureDefaultUsersSeeded()
+            val currentSettings = prefs.settingsFlow.first()
+            if (currentSettings.activeUserId <= 0L) {
+                db.securityAdminDao().getUsersOnce().firstOrNull { it.isActive }?.let { owner ->
+                    prefs.setActiveUserId(owner.id)
+                }
+            }
         }
     }
 
@@ -792,19 +813,26 @@ class ElectroPosViewModel(
 
     class Factory(
         private val app: com.example.ElectroPosApp,
+        private val shop: com.example.admin.ShopAccountEntity? = null,
         private val firebaseUid: String = "",
-        private val googleEmail: String = ""
+        private val googleEmail: String = "",
+        private val autoUnlockOwner: Boolean = true
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            val targetDb = shop?.let { app.databaseForShop(it) } ?: app.database
+            val targetRepo = shop?.let { app.repositoryForShop(targetDb) } ?: app.repository
+            val targetPrefs = shop?.let { app.preferencesForShop(it) } ?: app.preferences
+            val targetSync = shop?.let { app.syncManagerForShop(targetDb, it) } ?: app.syncManager
             return ElectroPosViewModel(
-                app.database,
-                app.repository,
-                app.preferences,
-                app.connectivityObserver,
-                app.syncManager,
-                firebaseUid,
-                googleEmail
+                db = targetDb,
+                repo = targetRepo,
+                prefs = targetPrefs,
+                connectivity = app.connectivityObserver,
+                syncManager = targetSync,
+                firebaseUid = firebaseUid,
+                googleEmail = googleEmail,
+                autoUnlockOwner = autoUnlockOwner
             ) as T
         }
     }

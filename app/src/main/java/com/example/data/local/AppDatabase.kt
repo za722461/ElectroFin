@@ -9,6 +9,7 @@ import com.example.util.SecurityUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 @Database(
     entities = [
@@ -69,22 +70,41 @@ abstract class ElectroPosDatabase : RoomDatabase() {
         )
     }
 
-    companion object {
-        @Volatile
-        private var INSTANCE: ElectroPosDatabase? = null
+    suspend fun hasShopData(): Boolean {
+        return productDao().getAllOnce().isNotEmpty() ||
+            saleDao().getAllSalesOnce().isNotEmpty() ||
+            customerDao().getAllOnce().isNotEmpty() ||
+            installmentDao().getContractsOnce().isNotEmpty()
+    }
 
-        fun getInstance(context: Context): ElectroPosDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
+    companion object {
+        const val LEGACY_DB_NAME = "electropos_offline.db"
+        private val instances = ConcurrentHashMap<String, ElectroPosDatabase>()
+
+        fun getInstance(context: Context): ElectroPosDatabase = forShop(context, LEGACY_DB_NAME)
+
+        fun forShop(context: Context, dbName: String): ElectroPosDatabase {
+            val safeName = dbName.ifBlank { LEGACY_DB_NAME }
+            instances[safeName]?.let { return it }
+            return synchronized(this) {
+                instances[safeName] ?: Room.databaseBuilder(
                     context.applicationContext,
                     ElectroPosDatabase::class.java,
-                    "electropos_offline.db"
+                    safeName
                 ).build().also { db ->
-                    INSTANCE = db
+                    instances[safeName] = db
                     CoroutineScope(Dispatchers.IO).launch {
                         db.ensureDefaultUsersSeeded()
                     }
                 }
+            }
+        }
+
+        fun closeAndDeleteShopDatabase(context: Context, dbName: String) {
+            val safeName = dbName.ifBlank { return }
+            synchronized(this) {
+                instances.remove(safeName)?.close()
+                context.applicationContext.deleteDatabase(safeName)
             }
         }
     }

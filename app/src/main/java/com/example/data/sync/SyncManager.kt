@@ -1,5 +1,7 @@
 package com.example.data.sync
 
+import com.example.admin.AdminCredentialEntity
+import com.example.admin.ShopAccountEntity
 import com.example.data.local.*
 import com.example.data.remote.OperationType
 import com.example.data.remote.handleFirestoreError
@@ -10,6 +12,9 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
@@ -30,9 +35,11 @@ data class SyncSummary(
 
 class SyncManager(
     private val db: ElectroPosDatabase,
-    private val firestore: FirebaseFirestore? = null
+    private val firestore: FirebaseFirestore? = null,
+    private val shopId: String = "default_shop"
 ) {
     private val syncMutex = Mutex()
+    private val safeShopId: String = sanitizeDocId(shopId)
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -42,11 +49,14 @@ class SyncManager(
         db.productDao().getPendingSync().size +
             db.customerDao().getPendingSync().size +
             db.supplierDao().getPendingSync().size +
+            db.supplierDao().getPendingPurchases().size +
+            db.supplierDao().getPendingSupplierPayments().size +
             db.saleDao().getPendingSync().size +
             db.installmentDao().getPendingContracts().size +
             db.installmentDao().getPendingPayments().size +
             db.accountingDao().getPendingExpenses().size +
-            db.accountingDao().getPendingCashbook().size
+            db.accountingDao().getPendingCashbook().size +
+            db.returnWarrantyDao().getPendingSync().size
     }
 
     suspend fun syncPendingToServer(
@@ -58,14 +68,19 @@ class SyncManager(
             val products = db.productDao().getPendingSync()
             val customers = db.customerDao().getPendingSync()
             val suppliers = db.supplierDao().getPendingSync()
+            val purchases = db.supplierDao().getPendingPurchases()
+            val supplierPayments = db.supplierDao().getPendingSupplierPayments()
             val sales = db.saleDao().getPendingSync()
             val contracts = db.installmentDao().getPendingContracts()
             val payments = db.installmentDao().getPendingPayments()
             val expenses = db.accountingDao().getPendingExpenses()
             val cashbook = db.accountingDao().getPendingCashbook()
+            val returnsWarranty = db.returnWarrantyDao().getPendingSync()
 
-            val totalPending = products.size + customers.size + suppliers.size + sales.size +
-                contracts.size + payments.size + expenses.size + cashbook.size
+            val totalPending = products.size + customers.size + suppliers.size +
+                purchases.size + supplierPayments.size + sales.size +
+                contracts.size + payments.size + expenses.size + cashbook.size +
+                returnsWarranty.size
 
             if (totalPending == 0) {
                 return@withContext SyncSummary(0, 0, "All records synced live with Cloud Firestore.")
@@ -94,7 +109,7 @@ class SyncManager(
                     return@withContext SyncSummary(
                         totalPending,
                         0,
-                        "Sign in with Google to sync $totalPending pending records to Cloud Firestore."
+                        "Connect Admin Cloud Sync to sync $totalPending pending records to Cloud Firestore."
                     )
                 }
                 return@withContext syncToFirestoreInternal(
@@ -103,11 +118,14 @@ class SyncManager(
                     products = products,
                     customers = customers,
                     suppliers = suppliers,
+                    purchases = purchases,
+                    supplierPayments = supplierPayments,
                     sales = sales,
                     contracts = contracts,
                     payments = payments,
                     expenses = expenses,
-                    cashbook = cashbook
+                    cashbook = cashbook,
+                    returnsWarranty = returnsWarranty
                 )
             }
 
@@ -126,11 +144,14 @@ class SyncManager(
                 products = products,
                 customers = customers,
                 suppliers = suppliers,
+                purchases = purchases,
+                supplierPayments = supplierPayments,
                 sales = sales,
                 contracts = contracts,
                 payments = payments,
                 expenses = expenses,
                 cashbook = cashbook,
+                returnsWarranty = returnsWarranty,
                 totalPending = totalPending
             )
         }
@@ -142,15 +163,18 @@ class SyncManager(
         products: List<ProductEntity>,
         customers: List<CustomerEntity>,
         suppliers: List<SupplierEntity>,
+        purchases: List<PurchaseEntity>,
+        supplierPayments: List<SupplierPaymentEntity>,
         sales: List<SaleEntity>,
         contracts: List<InstallmentContractEntity>,
         payments: List<InstallmentPaymentEntity>,
         expenses: List<ExpenseEntity>,
-        cashbook: List<CashbookEntryEntity>
+        cashbook: List<CashbookEntryEntity>,
+        returnsWarranty: List<ReturnWarrantyEntity>
     ): SyncSummary {
         var syncedCount = 0
         var lastError: String? = null
-        val userDoc = firestore.collection("users").document(uid)
+        val userDoc = firestore.collection("users").document(uid).collection("shops").document(safeShopId)
 
         suspend fun <T> pushBatch(
             collection: String,
@@ -501,6 +525,97 @@ class SyncManager(
             markDaoSynced = { db.accountingDao().markCashbookSynced(it) }
         )
 
+        pushBatch(
+            collection = "purchases",
+            items = purchases,
+            uuidSelector = { it.uuid },
+            buildUpdate = { p ->
+                mapOf(
+                    "paidAmount" to p.paidAmount.coerceAtLeast(0.0),
+                    "notes" to p.notes.take(500),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { p ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(p.uuid),
+                    "invoiceNumber" to p.invoiceNumber.ifBlank { "PUR" }.take(128),
+                    "supplierName" to p.supplierName.ifBlank { "Supplier" }.take(200),
+                    "totalAmount" to p.totalAmount.coerceAtLeast(0.0),
+                    "paidAmount" to p.paidAmount.coerceAtLeast(0.0),
+                    "paymentMethod" to p.paymentMethod.name.take(64),
+                    "purchaseDate" to p.purchaseDate,
+                    "notes" to p.notes.take(500),
+                    "createdBy" to p.createdBy.take(200),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.supplierDao().markPurchasesSynced(it) }
+        )
+
+        pushBatch(
+            collection = "supplier_payments",
+            items = supplierPayments,
+            uuidSelector = { it.uuid },
+            buildUpdate = { sp ->
+                mapOf(
+                    "reference" to sp.reference.take(200),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { sp ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(sp.uuid),
+                    "supplierName" to sp.supplierName.ifBlank { "Supplier" }.take(200),
+                    "amount" to sp.amount.coerceAtLeast(0.0),
+                    "paymentMethod" to sp.paymentMethod.name.take(64),
+                    "reference" to sp.reference.take(200),
+                    "paymentDate" to sp.paymentDate,
+                    "recordedBy" to sp.recordedBy.take(200),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.supplierDao().markSupplierPaymentsSynced(it) }
+        )
+
+        pushBatch(
+            collection = "returns_warranty",
+            items = returnsWarranty,
+            uuidSelector = { it.uuid },
+            buildUpdate = { r ->
+                mapOf(
+                    "status" to r.status.name,
+                    "repairNotes" to r.repairNotes.take(1000),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            buildCreate = { r ->
+                mapOf(
+                    "userId" to uid,
+                    "uuid" to sanitizeDocId(r.uuid),
+                    "invoiceNumber" to r.invoiceNumber.take(128),
+                    "productName" to r.productName.ifBlank { "Product" }.take(200),
+                    "serialOrImei" to r.serialOrImei.take(500),
+                    "customerName" to r.customerName.take(200),
+                    "claimType" to r.claimType.name.take(64),
+                    "condition" to r.condition.name.take(64),
+                    "quantity" to r.quantity.coerceAtLeast(1),
+                    "refundAmount" to r.refundAmount.coerceAtLeast(0.0),
+                    "repairNotes" to r.repairNotes.take(1000),
+                    "status" to r.status.name,
+                    "handledBy" to r.handledBy.take(200),
+                    "clientCreatedAt" to r.createdAt,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            },
+            markDaoSynced = { db.returnWarrantyDao().markSynced(it) }
+        )
+
         val remainingPending = countPendingItems()
         val status = when {
             remainingPending == 0 -> "SUCCESS"
@@ -526,8 +641,8 @@ class SyncManager(
     suspend fun pullFromCloudFirestore(uid: String): Result<Int> = syncMutex.withLock {
         withContext(Dispatchers.IO) {
             val fs = firestore ?: return@withContext Result.failure(IllegalStateException("Firestore unavailable"))
-            if (uid.isBlank()) return@withContext Result.failure(IllegalStateException("Google Sign-In required"))
-            val userDoc = fs.collection("users").document(uid)
+            if (uid.isBlank()) return@withContext Result.failure(IllegalStateException("Cloud Sync sign-in required"))
+            val userDoc = fs.collection("users").document(uid).collection("shops").document(safeShopId)
             var restored = 0
 
             try {
@@ -782,6 +897,89 @@ class SyncManager(
                     }
                 }
 
+                // 9. Purchases
+                val purSnap = userDoc.collection("purchases").get().await()
+                for (doc in purSnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.supplierDao().getPurchaseByUuid(uuid) == null) {
+                        db.supplierDao().insertPurchase(
+                            PurchaseEntity(
+                                uuid = uuid,
+                                invoiceNumber = (data["invoiceNumber"] as? String) ?: "PUR-$uuid",
+                                supplierId = 0L,
+                                supplierName = (data["supplierName"] as? String) ?: "Supplier",
+                                totalAmount = (data["totalAmount"] as? Number)?.toDouble() ?: 0.0,
+                                paidAmount = (data["paidAmount"] as? Number)?.toDouble() ?: 0.0,
+                                paymentMethod = enumValues<PaymentMethod>().firstOrNull { it.name == (data["paymentMethod"] as? String) }
+                                    ?: PaymentMethod.CASH,
+                                purchaseDate = (data["purchaseDate"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                notes = (data["notes"] as? String) ?: "",
+                                createdBy = (data["createdBy"] as? String) ?: "Shop Owner",
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                // 10. Supplier Payments
+                val spSnap = userDoc.collection("supplier_payments").get().await()
+                for (doc in spSnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.supplierDao().getSupplierPaymentByUuid(uuid) == null) {
+                        db.supplierDao().insertSupplierPayment(
+                            SupplierPaymentEntity(
+                                uuid = uuid,
+                                supplierId = 0L,
+                                supplierName = (data["supplierName"] as? String) ?: "Supplier",
+                                amount = (data["amount"] as? Number)?.toDouble() ?: 0.0,
+                                paymentMethod = enumValues<PaymentMethod>().firstOrNull { it.name == (data["paymentMethod"] as? String) }
+                                    ?: PaymentMethod.CASH,
+                                reference = (data["reference"] as? String) ?: "",
+                                paymentDate = (data["paymentDate"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                recordedBy = (data["recordedBy"] as? String) ?: "Shop Owner",
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                // 11. Returns & Warranty Claims
+                val rwSnap = userDoc.collection("returns_warranty").get().await()
+                for (doc in rwSnap.documents) {
+                    val data = doc.data ?: continue
+                    val uuid = (data["uuid"] as? String)?.ifBlank { doc.id } ?: doc.id
+                    if (db.returnWarrantyDao().getByUuid(uuid) == null) {
+                        db.returnWarrantyDao().insert(
+                            ReturnWarrantyEntity(
+                                uuid = uuid,
+                                saleId = null,
+                                invoiceNumber = (data["invoiceNumber"] as? String) ?: "",
+                                productId = 0L,
+                                productName = (data["productName"] as? String) ?: "Product",
+                                serialOrImei = (data["serialOrImei"] as? String) ?: "",
+                                customerName = (data["customerName"] as? String) ?: "",
+                                claimType = enumValues<ReturnClaimType>().firstOrNull { it.name == (data["claimType"] as? String) }
+                                    ?: ReturnClaimType.WARRANTY_CLAIM,
+                                condition = enumValues<ReturnCondition>().firstOrNull { it.name == (data["condition"] as? String) }
+                                    ?: ReturnCondition.RESELLABLE,
+                                quantity = (data["quantity"] as? Number)?.toInt()?.coerceAtLeast(1) ?: 1,
+                                refundAmount = (data["refundAmount"] as? Number)?.toDouble() ?: 0.0,
+                                repairNotes = (data["repairNotes"] as? String) ?: "",
+                                status = enumValues<ClaimStatus>().firstOrNull { it.name == (data["status"] as? String) }
+                                    ?: ClaimStatus.OPEN,
+                                createdAt = (data["clientCreatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                handledBy = (data["handledBy"] as? String) ?: "Staff",
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
                 if (restored > 0) {
                     db.securityAdminDao().insertSyncHistory(
                         SyncHistoryEntity(
@@ -808,11 +1006,14 @@ class SyncManager(
         products: List<ProductEntity>,
         customers: List<CustomerEntity>,
         suppliers: List<SupplierEntity>,
+        purchases: List<PurchaseEntity>,
+        supplierPayments: List<SupplierPaymentEntity>,
         sales: List<SaleEntity>,
         contracts: List<InstallmentContractEntity>,
         payments: List<InstallmentPaymentEntity>,
         expenses: List<ExpenseEntity>,
         cashbook: List<CashbookEntryEntity>,
+        returnsWarranty: List<ReturnWarrantyEntity>,
         totalPending: Int
     ): SyncSummary {
         val batchUuid = SecurityUtils.newUuid()
@@ -841,11 +1042,14 @@ class SyncManager(
                     if (products.isNotEmpty()) db.productDao().markSynced(products.map { it.uuid })
                     if (customers.isNotEmpty()) db.customerDao().markSynced(customers.map { it.uuid })
                     if (suppliers.isNotEmpty()) db.supplierDao().markSynced(suppliers.map { it.uuid })
+                    if (purchases.isNotEmpty()) db.supplierDao().markPurchasesSynced(purchases.map { it.uuid })
+                    if (supplierPayments.isNotEmpty()) db.supplierDao().markSupplierPaymentsSynced(supplierPayments.map { it.uuid })
                     if (sales.isNotEmpty()) db.saleDao().markSynced(sales.map { it.uuid })
                     if (contracts.isNotEmpty()) db.installmentDao().markContractsSynced(contracts.map { it.uuid })
                     if (payments.isNotEmpty()) db.installmentDao().markPaymentsSynced(payments.map { it.uuid })
                     if (expenses.isNotEmpty()) db.accountingDao().markExpensesSynced(expenses.map { it.uuid })
                     if (cashbook.isNotEmpty()) db.accountingDao().markCashbookSynced(cashbook.map { it.uuid })
+                    if (returnsWarranty.isNotEmpty()) db.returnWarrantyDao().markSynced(returnsWarranty.map { it.uuid })
                     SyncSummary(0, totalPending, "Synced $totalPending transactions to server.")
                 } else {
                     SyncSummary(totalPending, 0, "Sync failed (HTTP ${response.code}). Data safe in SQLite.")
@@ -859,5 +1063,267 @@ class SyncManager(
     private fun sanitizeDocId(raw: String): String {
         val cleaned = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
         return cleaned.ifBlank { SecurityUtils.newUuid() }.take(128)
+    }
+
+    companion object {
+        private const val ADMIN_PROFILE_DOC_ID = "primary"
+
+        private val SHOP_SUBCOLLECTIONS = listOf(
+            "products",
+            "customers",
+            "suppliers",
+            "purchases",
+            "supplier_payments",
+            "sales",
+            "installment_contracts",
+            "installment_payments",
+            "expenses",
+            "cashbook_entries",
+            "returns_warranty"
+        )
+
+        private fun sanitizeId(raw: String): String {
+            val cleaned = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+            return cleaned.ifBlank { SecurityUtils.newUuid() }.take(128)
+        }
+
+        private fun parseShopDocument(docId: String, data: Map<String, Any>?): ShopAccountEntity? {
+            if (data == null) return null
+            val id = sanitizeId((data["shopId"] as? String) ?: docId)
+            val email = (data["loginEmail"] as? String)?.trim()?.lowercase().orEmpty()
+            val salt = (data["passwordSalt"] as? String).orEmpty()
+            val hash = (data["passwordHash"] as? String).orEmpty()
+            if (email.isBlank() || salt.isBlank() || hash.isBlank()) return null
+            return ShopAccountEntity(
+                shopId = id,
+                shopName = (data["shopName"] as? String)?.ifBlank { "ElectroPOS Shop" } ?: "ElectroPOS Shop",
+                ownerName = (data["ownerName"] as? String)?.ifBlank { "Shop Owner" } ?: "Shop Owner",
+                ownerPhone = (data["ownerPhone"] as? String).orEmpty(),
+                loginEmail = email,
+                passwordSalt = salt,
+                passwordHash = hash,
+                currencySymbol = (data["currencySymbol"] as? String)?.ifBlank { "Rs." } ?: "Rs.",
+                dbName = (data["dbName"] as? String)?.ifBlank { "electropos_shop_$id.db" } ?: "electropos_shop_$id.db",
+                isActive = (data["active"] as? Boolean) ?: true,
+                notes = (data["notes"] as? String).orEmpty(),
+                createdAt = (data["clientUpdatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                updatedAt = (data["clientUpdatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+            )
+        }
+
+        suspend fun syncAdminProfileToFirestore(
+            firestore: FirebaseFirestore,
+            uid: String,
+            admin: AdminCredentialEntity
+        ): Result<Unit> = withContext(Dispatchers.IO) {
+            if (uid.isBlank()) return@withContext Result.failure(IllegalStateException("Admin Cloud account not linked"))
+            val docRef = firestore.collection("users").document(uid)
+                .collection("admin_profile").document(ADMIN_PROFILE_DOC_ID)
+            try {
+                val existing = docRef.get().await()
+                if (!existing.exists()) {
+                    docRef.set(
+                        mapOf(
+                            "userId" to uid,
+                            "profileId" to ADMIN_PROFILE_DOC_ID,
+                            "adminEmail" to admin.adminEmail.trim().lowercase().take(200),
+                            "passwordSalt" to admin.passwordSalt.take(128),
+                            "passwordHash" to admin.passwordHash.take(256),
+                            "clientUpdatedAt" to admin.updatedAt,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    docRef.update(
+                        mapOf(
+                            "adminEmail" to admin.adminEmail.trim().lowercase().take(200),
+                            "passwordSalt" to admin.passwordSalt.take(128),
+                            "passwordHash" to admin.passwordHash.take(256),
+                            "clientUpdatedAt" to admin.updatedAt,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.WRITE, docRef.path)
+                Result.failure(e)
+            }
+        }
+
+        suspend fun pullAdminProfileFromFirestore(
+            firestore: FirebaseFirestore,
+            uid: String
+        ): Result<AdminCredentialEntity?> = withContext(Dispatchers.IO) {
+            if (uid.isBlank()) return@withContext Result.failure(IllegalStateException("Admin Cloud account not linked"))
+            val docRef = firestore.collection("users").document(uid)
+                .collection("admin_profile").document(ADMIN_PROFILE_DOC_ID)
+            try {
+                val snap = docRef.get().await()
+                val data = snap.data ?: return@withContext Result.success(null)
+                val email = (data["adminEmail"] as? String)?.trim()?.lowercase().orEmpty()
+                val salt = (data["passwordSalt"] as? String).orEmpty()
+                val hash = (data["passwordHash"] as? String).orEmpty()
+                if (email.isBlank() || salt.isBlank() || hash.isBlank()) {
+                    return@withContext Result.success(null)
+                }
+                val ts = (data["clientUpdatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+                Result.success(
+                    AdminCredentialEntity(
+                        id = 1,
+                        adminEmail = email,
+                        passwordSalt = salt,
+                        passwordHash = hash,
+                        createdAt = ts,
+                        updatedAt = ts
+                    )
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.GET, docRef.path)
+                Result.failure(e)
+            }
+        }
+
+        suspend fun syncSingleShopToFirestore(
+            firestore: FirebaseFirestore,
+            uid: String,
+            shop: ShopAccountEntity
+        ): Result<Unit> = withContext(Dispatchers.IO) {
+            if (uid.isBlank()) return@withContext Result.failure(IllegalStateException("Admin Cloud account not linked"))
+            val docId = sanitizeId(shop.shopId)
+            val docRef = firestore.collection("users").document(uid).collection("shops").document(docId)
+            try {
+                val existing = docRef.get().await()
+                if (!existing.exists()) {
+                    docRef.set(
+                        mapOf(
+                            "userId" to uid,
+                            "shopId" to docId,
+                            "shopName" to shop.shopName.ifBlank { "ElectroPOS Shop" }.take(200),
+                            "ownerName" to shop.ownerName.ifBlank { "Owner" }.take(200),
+                            "ownerPhone" to shop.ownerPhone.take(64),
+                            "loginEmail" to shop.loginEmail.trim().lowercase().take(200),
+                            "passwordSalt" to shop.passwordSalt.take(128),
+                            "passwordHash" to shop.passwordHash.take(256),
+                            "currencySymbol" to shop.currencySymbol.ifBlank { "Rs." }.take(16),
+                            "dbName" to shop.dbName.ifBlank { "electropos_shop_$docId.db" }.take(128),
+                            "active" to shop.isActive,
+                            "notes" to shop.notes.take(500),
+                            "clientUpdatedAt" to shop.updatedAt,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    docRef.update(
+                        mapOf(
+                            "shopName" to shop.shopName.ifBlank { "ElectroPOS Shop" }.take(200),
+                            "ownerName" to shop.ownerName.ifBlank { "Owner" }.take(200),
+                            "ownerPhone" to shop.ownerPhone.take(64),
+                            "loginEmail" to shop.loginEmail.trim().lowercase().take(200),
+                            "passwordSalt" to shop.passwordSalt.take(128),
+                            "passwordHash" to shop.passwordHash.take(256),
+                            "currencySymbol" to shop.currencySymbol.ifBlank { "Rs." }.take(16),
+                            "dbName" to shop.dbName.ifBlank { "electropos_shop_$docId.db" }.take(128),
+                            "active" to shop.isActive,
+                            "notes" to shop.notes.take(500),
+                            "clientUpdatedAt" to shop.updatedAt,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.WRITE, docRef.path)
+                Result.failure(e)
+            }
+        }
+
+        suspend fun deleteShopFromFirestore(
+            firestore: FirebaseFirestore,
+            uid: String,
+            shopId: String
+        ): Result<Unit> = withContext(Dispatchers.IO) {
+            if (uid.isBlank()) return@withContext Result.failure(IllegalStateException("Admin Cloud account not linked"))
+            val docId = sanitizeId(shopId)
+            val shopRef = firestore.collection("users").document(uid).collection("shops").document(docId)
+            try {
+                for (subcol in SHOP_SUBCOLLECTIONS) {
+                    val snap = shopRef.collection(subcol).get().await()
+                    for (doc in snap.documents) {
+                        doc.reference.delete().await()
+                    }
+                }
+                shopRef.delete().await()
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.DELETE, shopRef.path)
+                Result.failure(e)
+            }
+        }
+
+        suspend fun syncShopRegistryToFirestore(
+            firestore: FirebaseFirestore,
+            uid: String,
+            shops: List<ShopAccountEntity>
+        ): Result<Int> = withContext(Dispatchers.IO) {
+            if (uid.isBlank()) return@withContext Result.failure(IllegalStateException("Admin Cloud account not linked"))
+            var count = 0
+            for (shop in shops) {
+                val res = syncSingleShopToFirestore(firestore, uid, shop)
+                if (res.isFailure) return@withContext Result.failure(res.exceptionOrNull()!!)
+                count++
+            }
+            Result.success(count)
+        }
+
+        suspend fun pullShopRegistryFromFirestore(
+            firestore: FirebaseFirestore,
+            uid: String
+        ): Result<List<ShopAccountEntity>> = withContext(Dispatchers.IO) {
+            if (uid.isBlank()) return@withContext Result.failure(IllegalStateException("Admin Cloud account not linked"))
+            try {
+                val snap = firestore.collection("users").document(uid).collection("shops").get().await()
+                val shops = snap.documents.mapNotNull { doc -> parseShopDocument(doc.id, doc.data) }
+                Result.success(shops)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.LIST, "users/$uid/shops")
+                Result.failure(e)
+            }
+        }
+
+        fun observeShopRegistryFromFirestore(
+            firestore: FirebaseFirestore,
+            uid: String
+        ): Flow<List<ShopAccountEntity>> = callbackFlow {
+            if (uid.isBlank()) {
+                trySend(emptyList())
+                close()
+                return@callbackFlow
+            }
+            val reg = firestore.collection("users").document(uid).collection("shops")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "users/$uid/shops")
+                        return@addSnapshotListener
+                    }
+                    val shops = snapshot?.documents?.mapNotNull { doc ->
+                        parseShopDocument(doc.id, doc.data)
+                    } ?: emptyList()
+                    trySend(shops)
+                }
+            awaitClose { reg.remove() }
+        }
     }
 }
