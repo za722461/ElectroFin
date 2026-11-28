@@ -40,43 +40,92 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          if [ -f app/google-services.json ]; then
-            echo "Using app/google-services.json from repository."
-          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
-          elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
-          else
-            echo "::warning::app/google-services.json is missing! Building APK in Offline Local Mode. Add GitHub Secret GOOGLE_SERVICES_JSON for Live Cloud Firestore Sync."
-            cat << 'EOF' > app/google-services.json
-          {
-            "project_info": {
-              "project_number": "000000000000",
-              "project_id": "offline-unconfigured",
-              "storage_bucket": "offline-unconfigured.firebasestorage.app"
-            },
-            "client": [
-              {
-                "client_info": {
-                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
-                  "android_client_info": {
-                    "package_name": "com.aistudio.electropos.kxmrpv"
-                  }
-                },
-                "oauth_client": [],
-                "api_key": [
-                  {
-                    "current_key": "offline-unconfigured"
-                  }
-                ]
+          python3 - << 'PY'
+          import base64, json, os
+
+          target = os.path.join("app", "google-services.json")
+
+          def parse_json_candidate(raw):
+              if not raw:
+                  return None
+              s = raw.strip().lstrip("\ufeff")
+              if not s:
+                  return None
+              try:
+                  obj = json.loads(s)
+                  if isinstance(obj, dict) and "project_info" in obj:
+                      return obj
+                  if isinstance(obj, str):
+                      obj2 = json.loads(obj.strip())
+                      if isinstance(obj2, dict) and "project_info" in obj2:
+                          return obj2
+              except Exception:
+                  pass
+              try:
+                  padded = s + ("=" * ((4 - len(s) % 4) % 4))
+                  decoded = base64.b64decode(padded).decode("utf-8").strip().lstrip("\ufeff")
+                  obj = json.loads(decoded)
+                  if isinstance(obj, dict) and "project_info" in obj:
+                      return obj
+              except Exception:
+                  pass
+              return None
+
+          used_source = None
+          if os.path.isfile(target):
+              try:
+                  with open(target, "r", encoding="utf-8") as f:
+                      existing = json.load(f)
+                  if isinstance(existing, dict) and "project_info" in existing:
+                      used_source = "repository config file"
+              except Exception:
+                  pass
+
+          if used_source is None:
+              for env_name in ("GOOGLE_SERVICES_JSON", "GOOGLE_SERVICES_JSON_BASE64"):
+                  raw_val = os.environ.get(env_name, "")
+                  if not raw_val.strip():
+                      continue
+                  parsed = parse_json_candidate(raw_val)
+                  if parsed is not None:
+                      with open(target, "w", encoding="utf-8") as f:
+                          json.dump(parsed, f, indent=2)
+                      used_source = f"GitHub secret {env_name}"
+                      break
+                  else:
+                      print(f"::warning::{env_name} does not contain valid Firebase JSON (paste the {{ ... }} JSON contents of google-services.json, not its file path). Falling back to Offline Local Mode.")
+
+          if used_source is None:
+              print("::warning::Valid google-services.json missing! Building APK in Offline Local Mode. Paste the {{ ... }} contents of google-services.json into GitHub Secret GOOGLE_SERVICES_JSON for Live Cloud Firestore Sync.")
+              fallback = {
+                  "project_info": {
+                      "project_number": "000000000000",
+                      "project_id": "offline-unconfigured",
+                      "storage_bucket": "offline-unconfigured.firebasestorage.app"
+                  },
+                  "client": [
+                      {
+                          "client_info": {
+                              "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                              "android_client_info": {
+                                  "package_name": "com.aistudio.electropos.kxmrpv"
+                              }
+                          },
+                          "oauth_client": [],
+                          "api_key": [
+                              {
+                                  "current_key": "offline-unconfigured"
+                              }
+                          ]
+                      }
+                  ],
+                  "configuration_version": "1"
               }
-            ],
-            "configuration_version": "1"
-          }
-          EOF
-          fi
+              with open(target, "w", encoding="utf-8") as f:
+                  json.dump(fallback, f, indent=2)
+          else:
+              print(f"Configured Firebase config from {used_source}.")
+          PY
           python3 -m json.tool app/google-services.json > /dev/null
 
       - name: Build Debug APK
