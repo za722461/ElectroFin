@@ -14,18 +14,19 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '21'
           distribution: 'temurin'
 
       - name: Setup Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
+          cache-provider: basic
 
       - name: Prepare Debug Keystore
         run: |
@@ -81,6 +82,7 @@ jobs:
               except Exception:
                   pass
 
+          invalid_secret_hint = None
           if used_source is None:
               for env_name in ("GOOGLE_SERVICES_JSON", "GOOGLE_SERVICES_JSON_BASE64"):
                   raw_val = os.environ.get(env_name, "")
@@ -93,10 +95,13 @@ jobs:
                       used_source = f"GitHub secret {env_name}"
                       break
                   else:
-                      print(f"::warning::{env_name} does not contain valid Firebase JSON (paste the {{ ... }} JSON contents of google-services.json, not its file path). Falling back to Offline Local Mode.")
+                      invalid_secret_hint = env_name
 
           if used_source is None:
-              print("::warning::Valid google-services.json missing! Building APK in Offline Local Mode. Paste the {{ ... }} contents of google-services.json into GitHub Secret GOOGLE_SERVICES_JSON for Live Cloud Firestore Sync.")
+              if invalid_secret_hint:
+                  print(f"::notice::{invalid_secret_hint} is not valid JSON (paste the {{ ... }} contents of google-services.json instead of the file path). Building APK in Offline Local Mode.")
+              else:
+                  print("::notice::google-services.json not found in repo or secrets. Building APK in Offline Local Mode.")
               fallback = {
                   "project_info": {
                       "project_number": "000000000000",
@@ -142,7 +147,7 @@ jobs:
         run: cp app/build/outputs/apk/debug/*.apk ElectroPOS.apk
 
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ElectroPOS-APK
           path: ElectroPOS.apk
