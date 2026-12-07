@@ -90,9 +90,9 @@ class AiAssistantViewModel : ViewModel() {
 
         if (!isFirebaseConfigured) {
             val msg = if (state.settings.language == AppLanguage.URDU) {
-                "اس APK بلڈ میں Firebase کنفیگریشن موجود نہیں۔ Gemini AI چلانے کے لیے GitHub Secret GOOGLE_SERVICES_JSON شامل کریں۔"
+                "کاروباری مشیر سروس ابھی اس ڈیوائس پر فعال نہیں ہے۔ براہ کرم انٹرنیٹ اور سرور سیٹنگ چیک کریں۔"
             } else {
-                "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild to use Gemini AI."
+                "Business Advisor cloud service is not enabled on this build yet. Please check your cloud configuration."
             }
             _uiState.value = AiUiState.Error(msg)
             return
@@ -129,17 +129,17 @@ class AiAssistantViewModel : ViewModel() {
                     _messages.value = _messages.value + AiChatEntry(isUser = false, text = finalReply)
                     _uiState.value = AiUiState.Success(finalReply)
                 } else {
-                    _uiState.value = AiUiState.Error("Gemini returned an empty response. Please try again.")
+                    _uiState.value = AiUiState.Error("No response received. Please try again.")
                 }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Gemini request timed out", e)
+                Log.e(TAG, "Advisor request timed out", e)
                 _uiState.value = AiUiState.Error("Request timed out after 60 seconds. Please check internet connection and retry.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Firebase AI Logic inference failed", e)
+                Log.e(TAG, "Business advisor inference failed", e)
                 _uiState.value = AiUiState.Error(
-                    e.localizedMessage ?: "Failed to connect to Gemini AI."
+                    e.localizedMessage ?: "Unable to connect to Business Advisor service."
                 )
             }
         }

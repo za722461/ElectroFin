@@ -190,6 +190,9 @@ service cloud.firestore {
              (!('ownerPhone' in data) || (data.ownerPhone is string && data.ownerPhone.size() <= 64)) &&
              (!('currencySymbol' in data) || (data.currencySymbol is string && data.currencySymbol.size() <= 16)) &&
              (!('dbName' in data) || (data.dbName is string && data.dbName.size() <= 128)) &&
+             (!('subscriptionPlan' in data) || (data.subscriptionPlan is string && data.subscriptionPlan in ['MONTHLY', 'SIX_MONTHS', 'TWELVE_MONTHS', 'LIFETIME'])) &&
+             (!('planStartedAt' in data) || data.planStartedAt is int) &&
+             (!('planExpiresAt' in data) || data.planExpiresAt is int) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
              (!('clientUpdatedAt' in data) || data.clientUpdatedAt is int);
     }
@@ -277,7 +280,7 @@ service cloud.firestore {
                          incoming().userId == request.auth.uid &&
                          incoming().shopId == shopId &&
                          incoming().keys().hasAll(['userId', 'shopId', 'shopName', 'ownerName', 'loginEmail', 'passwordSalt', 'passwordHash', 'active', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'shopId', 'shopName', 'ownerName', 'ownerPhone', 'loginEmail', 'passwordSalt', 'passwordHash', 'currencySymbol', 'dbName', 'active', 'notes', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'shopId', 'shopName', 'ownerName', 'ownerPhone', 'loginEmail', 'passwordSalt', 'passwordHash', 'currencySymbol', 'dbName', 'active', 'subscriptionPlan', 'planStartedAt', 'planExpiresAt', 'notes', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
                          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                          isValidShopAccount(incoming());
@@ -288,7 +291,7 @@ service cloud.firestore {
                          incoming().shopId == existing().shopId &&
                          incoming().createdAt == existing().createdAt &&
                          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'ownerName', 'ownerPhone', 'loginEmail', 'passwordSalt', 'passwordHash', 'currencySymbol', 'dbName', 'active', 'notes', 'clientUpdatedAt', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'ownerName', 'ownerPhone', 'loginEmail', 'passwordSalt', 'passwordHash', 'currencySymbol', 'dbName', 'active', 'subscriptionPlan', 'planStartedAt', 'planExpiresAt', 'notes', 'clientUpdatedAt', 'updatedAt']);
 
         match /products/{productId} {
           allow get, delete: if isOwner(userId) && isValidId(shopId) && isValidId(productId);

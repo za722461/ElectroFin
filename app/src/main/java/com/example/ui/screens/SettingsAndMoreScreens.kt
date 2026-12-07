@@ -53,7 +53,7 @@ fun MoreHubScreen(
     val s = LocalAppStrings.current
     val modules = remember(s) {
         listOf(
-            ModuleTile("ai_assistant", s.aiAssistantBtn, s.moduleAiAssistantSub, Icons.Filled.AutoAwesome),
+            ModuleTile("ai_assistant", s.aiAssistantBtn, s.moduleAiAssistantSub, Icons.Filled.SupportAgent),
             ModuleTile("inventory", s.titleInventory, s.moduleInventorySub, Icons.Filled.Inventory),
             ModuleTile("purchases", s.titlePurchases, s.modulePurchasesSub, Icons.Filled.LocalShipping),
             ModuleTile("customers", s.titleCustomers, s.moduleCustomersSub, Icons.Filled.People),

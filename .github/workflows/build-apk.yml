@@ -157,8 +157,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest ElectroPOS.apk --clobber
-          else
-            gh release create latest ElectroPOS.apk --target "${{ github.sha }}" --title "ElectroPOS Latest APK" --notes "Installable ElectroPOS Android APK built automatically via GitHub Actions."
-          fi
+          TAG="v1.0.${{ github.run_number }}.${{ github.run_attempt }}-$(date +%Y%m%d%H%M%S)"
+          gh release create "$TAG" ElectroPOS.apk \
+            --target "${{ github.sha }}" \
+            --title "ElectroPOS APK ($TAG)" \
+            --notes "Installable ElectroPOS Android APK built automatically via GitHub Actions (Run #${{ github.run_number }})."
+

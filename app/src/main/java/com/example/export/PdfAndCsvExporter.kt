@@ -112,8 +112,10 @@ object PdfAndCsvExporter {
             c.drawText(FormatUtils.formatCurrency(item.lineTotal, settings.currencySymbol), 485f, y, bodyPaint)
             y += 13f
             if (item.modelOrImei.isNotBlank()) {
-                c.drawText("Model/IMEI: ${item.modelOrImei}", MARGIN + 8f, y, subPaint)
-                y += 12f
+                wrapPdfText("Model/Serial: ${item.modelOrImei}", 78).forEach { line ->
+                    c.drawText(line, MARGIN + 8f, y, subPaint)
+                    y += 12f
+                }
             }
             c.drawLine(MARGIN, y, PAGE_WIDTH - MARGIN, y, linePaint)
             y += 14f
@@ -240,9 +242,12 @@ object PdfAndCsvExporter {
         y += 13f
         val serialLines = contract.productSerialOrImei.ifBlank { "N/A" }.split(" | ")
         serialLines.forEachIndexed { idx, part ->
-            val prefix = if (idx == 0) "Unit ID / Docs: " else "               "
-            c.drawText("$prefix$part", MARGIN, y, bodyPaint)
-            y += 13f
+            val wrapped = wrapPdfText(part, 74)
+            wrapped.forEachIndexed { wIdx, wLine ->
+                val prefix = if (idx == 0 && wIdx == 0) "Unit ID / Docs: " else "               "
+                c.drawText("$prefix$wLine", MARGIN, y, bodyPaint)
+                y += 13f
+            }
         }
         y += 2f
         c.drawText("Cash Price: ${FormatUtils.formatCurrency(contract.cashSalePrice, settings.currencySymbol)}   |   Installment Price: ${FormatUtils.formatCurrency(contract.installmentSalePrice, settings.currencySymbol)}", MARGIN, y, bodyPaint)
@@ -531,5 +536,20 @@ object PdfAndCsvExporter {
             }
         }
         printManager.print(jobName, adapter, PrintAttributes.Builder().build())
+    }
+
+    private fun wrapPdfText(text: String, maxChars: Int): List<String> {
+        if (text.length <= maxChars) return listOf(text)
+        val lines = mutableListOf<String>()
+        var remaining = text.trim()
+        while (remaining.length > maxChars) {
+            val splitAt = remaining.lastIndexOf(' ', maxChars).takeIf { it > maxChars / 3 }
+                ?: remaining.lastIndexOf(',', maxChars).takeIf { it > maxChars / 3 }
+                ?: maxChars
+            lines.add(remaining.substring(0, splitAt).trim())
+            remaining = remaining.substring(splitAt).trimStart(' ', ',')
+        }
+        if (remaining.isNotBlank()) lines.add(remaining)
+        return lines
     }
 }

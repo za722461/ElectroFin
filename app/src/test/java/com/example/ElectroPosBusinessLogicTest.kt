@@ -391,35 +391,6 @@ class ElectroPosBusinessLogicTest {
     }
 
     @Test
-    fun `shop key codec roundtrips valid token and rejects tampered token`() {
-        val salt = SecurityUtils.generateSalt()
-        val hash = SecurityUtils.hashPassword("Pass1234", salt)
-        val original = ShopAccountEntity(
-            shopId = "shop_lahore_01",
-            shopName = "Lahore Mobile Center",
-            ownerName = "Bilal Ahmed",
-            ownerPhone = "03001234567",
-            loginEmail = "lahore.shop@gmail.com",
-            passwordSalt = salt,
-            passwordHash = hash,
-            currencySymbol = "Rs.",
-            isActive = true,
-            notes = "Main branch"
-        )
-        val token = ShopKeyCodec.encode(original)
-        assertTrue(token.startsWith("EPOS1:"))
-        val decoded = ShopKeyCodec.decode(token)
-        assertNotNull(decoded)
-        assertEquals(original.shopId, decoded!!.shopId)
-        assertEquals(original.shopName, decoded.shopName)
-        assertEquals(original.loginEmail, decoded.loginEmail)
-        assertTrue(SecurityUtils.verifyPassword("Pass1234", decoded.passwordSalt, decoded.passwordHash))
-
-        val tampered = token.dropLast(1) + if (token.last() == 'a') 'b' else 'a'
-        assertNull(ShopKeyCodec.decode(tampered))
-    }
-
-    @Test
     fun `admin vault enforces exact shop gmail password and active status`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val vault = Room.inMemoryDatabaseBuilder(context, AdminVaultDatabase::class.java)
@@ -494,6 +465,164 @@ class ElectroPosBusinessLogicTest {
         } finally {
             ElectroPosDatabase.closeAndDeleteShopDatabase(context, dbAName)
             ElectroPosDatabase.closeAndDeleteShopDatabase(context, dbBName)
+        }
+    }
+
+    @Test
+    fun `super admin owner email is restricted to authorized owner`() {
+        assertEquals("za722461@gmail.com", AdminViewModel.AUTHORIZED_OWNER_EMAIL)
+    }
+
+    @Test
+    fun `model document requirements adapt per category and flagship phone model`() {
+        val standardPhone = ProductEntity(
+            name = "Redmi A3",
+            category = ProductCategory.MOBILE_PHONES,
+            brand = "Xiaomi",
+            modelNumber = "23129RN51X",
+            purchasePrice = 24000.0,
+            wholesalePrice = 26000.0,
+            retailPrice = 28000.0,
+            installmentPrice = 35000.0,
+            stockQty = 5
+        )
+        val flagshipPhone = ProductEntity(
+            name = "iPhone 16 Pro Max",
+            category = ProductCategory.MOBILE_PHONES,
+            brand = "Apple",
+            modelNumber = "A3296",
+            purchasePrice = 420000.0,
+            wholesalePrice = 440000.0,
+            retailPrice = 460000.0,
+            installmentPrice = 520000.0,
+            stockQty = 2
+        )
+        val solarSystem = ProductEntity(
+            name = "Nitrox 6KW Hybrid",
+            category = ProductCategory.SOLAR_SYSTEMS,
+            brand = "Inverex",
+            modelNumber = "NX-6KW",
+            purchasePrice = 210000.0,
+            wholesalePrice = 225000.0,
+            retailPrice = 240000.0,
+            installmentPrice = 285000.0,
+            stockQty = 3
+        )
+        val laptop = ProductEntity(
+            name = "Latitude 5430",
+            category = ProductCategory.COMPUTERS_LAPTOPS,
+            brand = "Dell",
+            modelNumber = "LAT-5430",
+            purchasePrice = 110000.0,
+            wholesalePrice = 120000.0,
+            retailPrice = 130000.0,
+            installmentPrice = 155000.0,
+            stockQty = 4
+        )
+        val ac = ProductEntity(
+            name = "Inverter 1.5 Ton",
+            category = ProductCategory.AIR_CONDITIONERS,
+            brand = "Gree",
+            modelNumber = "GS-18",
+            purchasePrice = 140000.0,
+            wholesalePrice = 150000.0,
+            retailPrice = 160000.0,
+            installmentPrice = 185000.0,
+            stockQty = 3
+        )
+
+        val stdProfile = ModelDocumentRequirements.profileFor(standardPhone)
+        val flagshipProfile = ModelDocumentRequirements.profileFor(flagshipPhone)
+        assertTrue(stdProfile.isPrimaryIdRequired)
+        assertFalse(stdProfile.checklist.any { it.key == "SECURITY_CHEQUE" })
+        assertTrue(flagshipProfile.checklist.any { it.key == "SECURITY_CHEQUE" })
+        assertTrue(flagshipProfile.checklist.any { it.key == "GUARANTOR_CNIC" })
+
+        val solarProfile = ModelDocumentRequirements.profileFor(solarSystem)
+        assertTrue(solarProfile.isPrimaryIdRequired)
+        assertTrue(solarProfile.primaryIdLabelEn.contains("Inverter"))
+        assertTrue(solarProfile.checklist.any { it.key == "SOLAR_UTILITY_BILL" && it.isCompulsory })
+
+        val laptopProfile = ModelDocumentRequirements.profileFor(laptop)
+        assertTrue(laptopProfile.isPrimaryIdRequired)
+        assertTrue(laptopProfile.primaryIdLabelEn.contains("Service Tag"))
+        assertTrue(laptopProfile.checklist.any { it.key == "PC_SERIAL_MATCH" && it.isCompulsory })
+
+        val acProfile = ModelDocumentRequirements.profileFor(ac)
+        assertTrue(acProfile.primaryIdLabelEn.contains("Indoor"))
+        assertTrue(acProfile.secondaryIdLabelEn.orEmpty().contains("Outdoor"))
+        assertTrue(ModelDocumentRequirements.defaultSelectedKeys(acProfile).containsAll(listOf("APP_UTILITY_BILL", "APP_WARRANTY_CARD")))
+    }
+
+    @Test
+    fun `shop subscription packages trigger 3-day alert before expiry and block after expiry`() {
+        val dayMs = 86_400_000L
+        val start = 1_700_000_000_000L
+
+        val monthlyEnd = ShopSubscriptionPlan.MONTHLY.calculateExpiryMillis(start)
+        val sixMonthsEnd = ShopSubscriptionPlan.SIX_MONTHS.calculateExpiryMillis(start)
+        val twelveMonthsEnd = ShopSubscriptionPlan.TWELVE_MONTHS.calculateExpiryMillis(start)
+        val lifetimeEnd = ShopSubscriptionPlan.LIFETIME.calculateExpiryMillis(start)
+
+        assertTrue(monthlyEnd > start + 27L * dayMs)
+        assertTrue(sixMonthsEnd > monthlyEnd + 140L * dayMs)
+        assertTrue(twelveMonthsEnd > sixMonthsEnd + 170L * dayMs)
+        assertEquals(0L, lifetimeEnd)
+
+        val monthlyShop = ShopAccountEntity(
+            shopId = "pkg_shop",
+            shopName = "Pkg Electronics",
+            ownerName = "Bilal",
+            loginEmail = "pkg@gmail.com",
+            passwordSalt = "salt1234",
+            passwordHash = "v2$0123456789",
+            subscriptionPlan = ShopSubscriptionPlan.MONTHLY.name,
+            planStartedAt = start,
+            planExpiresAt = monthlyEnd
+        )
+
+        // 5 days before expiry -> Active, no 3-day alert yet
+        val at5DaysLeft = monthlyShop.evaluateSubscription(monthlyEnd - 5L * dayMs)
+        assertEquals(SubscriptionAlertState.ACTIVE, at5DaysLeft.state)
+        assertFalse(at5DaysLeft.shouldWarnBeforeExpiry)
+        assertFalse(at5DaysLeft.isExpired)
+        assertEquals(5L, at5DaysLeft.daysRemaining)
+
+        // Exactly 3 days before expiry -> Warning alert starts
+        val at3DaysLeft = monthlyShop.evaluateSubscription(monthlyEnd - 3L * dayMs)
+        assertEquals(SubscriptionAlertState.EXPIRING_SOON, at3DaysLeft.state)
+        assertTrue(at3DaysLeft.shouldWarnBeforeExpiry)
+        assertFalse(at3DaysLeft.isExpired)
+        assertEquals(3L, at3DaysLeft.daysRemaining)
+
+        // 12 hours before expiry -> Still warning with 1 day left
+        val at12HoursLeft = monthlyShop.evaluateSubscription(monthlyEnd - dayMs / 2L)
+        assertEquals(SubscriptionAlertState.EXPIRING_SOON, at12HoursLeft.state)
+        assertTrue(at12HoursLeft.shouldWarnBeforeExpiry)
+        assertEquals(1L, at12HoursLeft.daysRemaining)
+
+        // At or after expiry -> Expired and blocked
+        val atExpired = monthlyShop.evaluateSubscription(monthlyEnd + 1000L)
+        assertEquals(SubscriptionAlertState.EXPIRED, atExpired.state)
+        assertTrue(atExpired.isExpired)
+        assertFalse(atExpired.shouldWarnBeforeExpiry)
+        assertEquals(0L, atExpired.daysRemaining)
+
+        // Lifetime shop never expires and never warns
+        val lifetimeShop = monthlyShop.copy(
+            subscriptionPlan = ShopSubscriptionPlan.LIFETIME.name,
+            planExpiresAt = 0L
+        )
+        val lifeEval = lifetimeShop.evaluateSubscription(start + 3650L * dayMs)
+        assertEquals(SubscriptionAlertState.LIFETIME, lifeEval.state)
+        assertFalse(lifeEval.shouldWarnBeforeExpiry)
+        assertFalse(lifeEval.isExpired)
+        assertNull(lifeEval.daysRemaining)
+
+        val en = stringsFor(AppLanguage.ENGLISH)
+        val ur = stringsFor(AppLanguage.URDU)
+        ShopSubscriptionPlan.entries.forEach { plan ->
+            assertNotEquals(en.subscriptionPlanLabel(plan), ur.subscriptionPlanLabel(plan))
         }
     }
 }

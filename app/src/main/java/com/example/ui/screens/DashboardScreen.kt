@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.admin.ShopSubscriptionInfo
+import com.example.admin.SubscriptionAlertState
 import com.example.data.local.UserAccountEntity
 import com.example.ui.DashboardMetrics
 import com.example.ui.DashboardPeriod
@@ -36,6 +38,7 @@ fun DashboardScreen(
     period: DashboardPeriod,
     currencySymbol: String,
     activeUser: UserAccountEntity?,
+    subscriptionInfo: ShopSubscriptionInfo? = null,
     onSelectPeriod: (DashboardPeriod) -> Unit,
     onNavigateRoute: (String) -> Unit,
     onLoadSampleCatalog: () -> Unit
@@ -50,17 +53,21 @@ fun DashboardScreen(
     ) {
         // Hero Cash & Profit Summary Banner
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.large)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF0F172A), CobaltPrimary, TealSecondary)
-                        )
-                    )
-                    .padding(18.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                tonalElevation = 2.dp
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF0F2537), Color(0xFF1A365D))
+                            )
+                        )
+                        .padding(18.dp)
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -123,6 +130,60 @@ fun DashboardScreen(
                                 FormatUtils.formatCurrency(metrics.todayInstallmentSales, currencySymbol),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
                                 color = AmberBright
+                            )
+                        }
+                    }
+                }
+            }
+            }
+        }
+
+        if (subscriptionInfo != null) {
+            item {
+                val isWarn = subscriptionInfo.state == SubscriptionAlertState.EXPIRING_SOON
+                val cardBg = if (isWarn) WarningAmberContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                val accent = if (isWarn) WarningAmber else MaterialTheme.colorScheme.primary
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = cardBg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dashboard_package_status_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isWarn) Icons.Filled.WarningAmber else Icons.Filled.Verified,
+                            contentDescription = s.adminPackageLabel,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isWarn) {
+                                    "${s.pkgExpiringSoonBannerTitle} • ${subscriptionInfo.daysRemaining ?: 1} ${s.pkgDaysLeftSuffix}"
+                                } else {
+                                    s.subscriptionPlanLabel(subscriptionInfo.plan)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isWarn) WarningAmber else MaterialTheme.colorScheme.onSurface
+                            )
+                            val detail = when (subscriptionInfo.state) {
+                                SubscriptionAlertState.LIFETIME -> s.pkgStatusLifetime
+                                SubscriptionAlertState.EXPIRED -> s.pkgStatusExpired
+                                SubscriptionAlertState.EXPIRING_SOON -> "${s.subscriptionPlanLabel(subscriptionInfo.plan)} • ${s.pkgExpiresOnLabel}: ${FormatUtils.formatDate(subscriptionInfo.expiresAt)}"
+                                SubscriptionAlertState.ACTIVE -> "${subscriptionInfo.daysRemaining ?: 0} ${s.pkgDaysLeftSuffix} • ${s.pkgExpiresOnLabel}: ${FormatUtils.formatDate(subscriptionInfo.expiresAt)}"
+                            }
+                            Text(
+                                text = detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isWarn) WarningAmber else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -303,7 +364,7 @@ fun DashboardScreen(
                         onClick = { onNavigateRoute("ai_assistant") },
                         modifier = Modifier.weight(1f).testTag("dashboard_ai_btn")
                     ) {
-                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.SupportAgent, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(s.aiAssistantBtn)
                     }

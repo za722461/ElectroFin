@@ -304,6 +304,9 @@ test("Multi-shop registry and shop subcollections: owner succeeds and cross-user
       currencySymbol: "Rs.",
       dbName: "electropos_shop_shop-1.db",
       active: true,
+      subscriptionPlan: "SIX_MONTHS",
+      planStartedAt: Date.now() - 1000,
+      planExpiresAt: Date.now() + 15552000000,
       notes: "Main branch",
       clientUpdatedAt: Date.now() - 1000,
       createdAt: created,
@@ -314,8 +317,19 @@ test("Multi-shop registry and shop subcollections: owner succeeds and cross-user
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("shops").doc("shop-1").update({
       active: false,
+      subscriptionPlan: "TWELVE_MONTHS",
+      planStartedAt: Date.now() - 500,
+      planExpiresAt: Date.now() + 31536000000,
       clientUpdatedAt: Date.now() - 500,
       updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject invalid subscriptionPlan enum
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("shops").doc("shop-1").update({
+      subscriptionPlan: "FREE_FOREVER_HACK",
+      updatedAt: new Date(Date.now() - 400),
     })
   );
 

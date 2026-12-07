@@ -29,6 +29,9 @@ import androidx.navigation.compose.rememberNavController
 import com.example.admin.AdminViewModel
 import com.example.admin.PortalSession
 import com.example.admin.ShopAccountEntity
+import com.example.admin.ShopSubscriptionInfo
+import com.example.admin.SubscriptionAlertState
+import com.example.admin.evaluateSubscription
 import com.example.ai.configureAppCheck
 import com.example.auth.authStateFlow
 import com.example.data.preferences.AppLanguage
@@ -42,6 +45,9 @@ import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
 import com.example.ui.screens.*
 import com.example.ui.theme.ElectroPosTheme
+import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.WarningAmberContainer
+import com.example.util.FormatUtils
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
@@ -110,14 +116,15 @@ class MainActivity : ComponentActivity() {
                                 onSelectLanguage = { lang ->
                                     rootScope.launch { app.preferences.setLanguage(lang) }
                                 },
+                                isFirebaseConfigured = firebaseConfigured,
                                 onLogin = { email, password, onError ->
                                     adminViewModel.loginWithEmailPassword(email, password, onError)
                                 },
                                 onSetupAdmin = { email, password, confirm, onError ->
                                     adminViewModel.setupSuperAdmin(email, password, confirm, onError)
                                 },
-                                onActivateShopKey = { rawKey, onSuccess, onError ->
-                                    adminViewModel.activateShopKey(rawKey, onSuccess, onError)
+                                onRestoreAdminFromCloud = { cloudUid, gEmail, onOk, onErr ->
+                                    adminViewModel.restoreAdminFromCloudAccount(cloudUid, gEmail, onOk, onErr)
                                 }
                             )
                         }
@@ -135,7 +142,7 @@ class MainActivity : ComponentActivity() {
                                 isFirebaseConfigured = firebaseConfigured,
                                 firebaseUid = uid,
                                 googleEmail = googleEmail,
-                                onCreateOrUpdateShop = { editing, name, owner, phone, email, pass, curr, notes, onOk, onErr ->
+                                onCreateOrUpdateShop = { editing, name, owner, phone, email, pass, curr, notes, plan, renewPkg, onOk, onErr ->
                                     adminViewModel.createOrUpdateShop(
                                         editingShop = editing,
                                         shopName = name,
@@ -145,11 +152,14 @@ class MainActivity : ComponentActivity() {
                                         rawPassword = pass,
                                         currencySymbol = curr,
                                         notes = notes,
+                                        subscriptionPlan = plan,
+                                        renewPackage = renewPkg,
                                         onSuccess = onOk,
                                         onError = onErr
                                     )
                                 },
                                 onToggleShopActive = { adminViewModel.toggleShopActive(it) },
+                                onRenewShop = { adminViewModel.renewShopPackage(it) },
                                 onDeleteShop = { adminViewModel.deleteShop(it) },
                                 onEnterShopAsAdmin = { adminViewModel.enterShopAsAdmin(it) },
                                 onUpdateAdminCredentials = { curPass, newEmail, newPass, onOk, onErr ->
@@ -202,9 +212,22 @@ class MainActivity : ComponentActivity() {
                                 viewModel.setLanguage(lang)
                             }
 
+                            val subInfo = remember(shop.shopId, shop.subscriptionPlan, shop.planExpiresAt, shop.planStartedAt) {
+                                shop.evaluateSubscription()
+                            }
+                            var showExpiryWarningDialog by remember(shop.shopId, subInfo.shouldWarnBeforeExpiry) {
+                                mutableStateOf(!isAdminImpersonating && subInfo.shouldWarnBeforeExpiry)
+                            }
+
                             ElectroPosTheme(themeMode = state.settings.themeMode) {
                                 val activeUser = state.activeUser
-                                if (activeUser == null) {
+                                if (!isAdminImpersonating && subInfo.isExpired) {
+                                    PackageExpiredLockScreen(
+                                        shop = shop,
+                                        subInfo = subInfo,
+                                        onSignOut = { adminViewModel.logoutToLoginScreen() }
+                                    )
+                                } else if (activeUser == null) {
                                     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
                                         Box(Modifier.padding(innerPadding)) {
                                             AuthPinScreen(
@@ -225,10 +248,57 @@ class MainActivity : ComponentActivity() {
                                         snackbarHostState = snackbarHostState,
                                         isFirebaseConfigured = firebaseConfigured,
                                         shop = shop,
+                                        subInfo = subInfo,
                                         isAdminImpersonating = isAdminImpersonating,
                                         onLanguageChangeGlobal = onLanguageChangeGlobal,
                                         onBackToAdmin = { adminViewModel.exitImpersonationToAdmin() },
                                         onSignOutShop = { adminViewModel.logoutToLoginScreen() }
+                                    )
+                                }
+
+                                if (showExpiryWarningDialog && !isAdminImpersonating && subInfo.shouldWarnBeforeExpiry) {
+                                    val s = LocalAppStrings.current
+                                    val daysLeft = subInfo.daysRemaining ?: 1L
+                                    AlertDialog(
+                                        onDismissRequest = { showExpiryWarningDialog = false },
+                                        icon = {
+                                            Icon(
+                                                imageVector = Icons.Filled.WarningAmber,
+                                                contentDescription = s.pkgExpiringSoonBannerTitle,
+                                                tint = WarningAmber
+                                            )
+                                        },
+                                        title = { Text(s.pkgExpiringSoonBannerTitle, fontWeight = FontWeight.Bold) },
+                                        text = {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text(
+                                                    text = "${s.subscriptionPlanLabel(subInfo.plan)} — $daysLeft ${s.pkgDaysLeftSuffix}",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = WarningAmber,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "${s.pkgExpiresOnLabel}: ${FormatUtils.formatDate(subInfo.expiresAt)}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = s.pkgContactAdminToRenew,
+                                                    style = MaterialTheme.typography.bodyMedium
+                                                )
+                                            }
+                                        },
+                                        confirmButton = {
+                                            Button(
+                                                onClick = { showExpiryWarningDialog = false },
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("package_expiry_alert_ack_btn")
+                                            ) {
+                                                Text(s.pkgGotItBtn)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("package_expiry_alert_dialog")
                                     )
                                 }
 
@@ -277,6 +347,7 @@ private fun MainAppShell(
     snackbarHostState: SnackbarHostState,
     isFirebaseConfigured: Boolean,
     shop: ShopAccountEntity,
+    subInfo: ShopSubscriptionInfo,
     isAdminImpersonating: Boolean,
     onLanguageChangeGlobal: (AppLanguage) -> Unit,
     onBackToAdmin: () -> Unit,
@@ -418,6 +489,43 @@ private fun MainAppShell(
                                 }
                             }
                         }
+                        if (!isAdminImpersonating && subInfo.shouldWarnBeforeExpiry) {
+                            Surface(
+                                color = WarningAmberContainer,
+                                contentColor = WarningAmber,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("package_expiry_warning_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.WarningAmber,
+                                        contentDescription = s.pkgExpiringSoonBannerTitle,
+                                        tint = WarningAmber,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${s.pkgExpiringSoonBannerTitle}: ${subInfo.daysRemaining ?: 1} ${s.pkgDaysLeftSuffix}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = WarningAmber
+                                        )
+                                        Text(
+                                            text = "${s.subscriptionPlanLabel(subInfo.plan)} • ${s.pkgExpiresOnLabel}: ${FormatUtils.formatDate(subInfo.expiresAt)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = WarningAmber
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 },
                 bottomBar = {
@@ -447,6 +555,7 @@ private fun MainAppShell(
                             period = state.dashboardPeriod,
                             currencySymbol = state.settings.currencySymbol,
                             activeUser = state.activeUser,
+                            subscriptionInfo = subInfo,
                             onSelectPeriod = { viewModel.setDashboardPeriod(it) },
                             onNavigateRoute = { navigateTo(it) },
                             onLoadSampleCatalog = { viewModel.loadSampleCatalog() }
@@ -707,5 +816,78 @@ private fun MainAppShell(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun PackageExpiredLockScreen(
+    shop: ShopAccountEntity,
+    subInfo: ShopSubscriptionInfo,
+    onSignOut: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            ElevatedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .testTag("package_expired_lock_card"),
+                shape = MaterialTheme.shapes.large
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.LockClock,
+                        contentDescription = s.pkgExpiredTitle,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Text(
+                        text = s.pkgExpiredTitle,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        text = "${shop.shopName} (${s.subscriptionPlanLabel(subInfo.plan)})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (subInfo.expiresAt > 0L) {
+                        Text(
+                            text = "${s.pkgExpiresOnLabel}: ${FormatUtils.formatDate(subInfo.expiresAt)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = s.pkgExpiredDesc,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = onSignOut,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("expired_sign_out_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.signOutShopAccount)
+                    }
+                }
+            }
+        }
     }
 }

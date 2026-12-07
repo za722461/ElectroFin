@@ -402,7 +402,7 @@ interface AppStrings {
     val lateFeePaid: String
     val method: String
 
-    // Gemini AI Assistant
+    // Business Insights & Advisor
     val aiAssistantBtn: String
     val aiAssistantEmptyTitle: String
     val aiAssistantEmptyDesc: String
@@ -417,22 +417,22 @@ interface AppStrings {
     val aiThinking: String
     val aiShareReply: String
 
+    // Model-Specific Document Verification
+    val modelDocsRequiredLabel: String
+    val modelDocsCompulsoryHint: String
+    val checkModelDocsBtn: String
+    val compulsoryTag: String
+
     // Portal Auth & Super Admin Panel
     val portalLoginTitle: String
     val portalLoginSubtitle: String
     val portalEmailLabel: String
     val portalPasswordLabel: String
     val portalSignInBtn: String
-    val portalAdminSetupBtn: String
     val portalAdminSetupTitle: String
     val portalAdminSetupDesc: String
     val portalConfirmPasswordLabel: String
     val portalCreateAdminBtn: String
-    val portalActivateKeyBtn: String
-    val portalActivateKeyTitle: String
-    val portalActivateKeyDesc: String
-    val portalShopKeyHint: String
-    val portalImportKeyBtn: String
     val adminPanelTitle: String
     val adminCreateShopBtn: String
     val adminTotalShops: String
@@ -440,7 +440,6 @@ interface AppStrings {
     val adminSuspendedShops: String
     val adminSearchShopsHint: String
     val adminOpenShopBtn: String
-    val adminShareKeyBtn: String
     val adminEditShopBtn: String
     val adminSuspendShop: String
     val adminActivateShop: String
@@ -464,6 +463,25 @@ interface AppStrings {
     val adminNoShopsDesc: String
     val signOutShopAccount: String
     val lockStaffPin: String
+
+    // Shop Subscription Packages & 3-Day Alerts
+    val adminPackageLabel: String
+    val adminRenewPackageLabel: String
+    val adminRenewNowBtn: String
+    val pkgStatusLifetime: String
+    val pkgStatusExpired: String
+    val pkgExpiringSoonBannerTitle: String
+    val pkgExpiredTitle: String
+    val pkgExpiredDesc: String
+    val pkgExpiresOnLabel: String
+    val pkgDaysLeftSuffix: String
+    val pkgContactAdminToRenew: String
+    val pkgGotItBtn: String
+
+    fun subscriptionPlanLabel(plan: com.example.admin.ShopSubscriptionPlan): String = when (language) {
+        AppLanguage.ENGLISH -> plan.labelEn
+        AppLanguage.URDU -> plan.labelUr
+    }
 
     fun categoryLabel(cat: ProductCategory): String = when (language) {
         AppLanguage.ENGLISH -> cat.displayName
@@ -707,7 +725,7 @@ object EnglishStrings : AppStrings {
     override val titleReports = "Reports & Analytics"
     override val titleReturns = "Returns & Warranty"
     override val titleSettings = "Settings & Owner"
-    override val titleAiAssistant = "Gemini AI Shop Advisor"
+    override val titleAiAssistant = "Business Advisor"
 
     override val synced = "Synced"
     override val switchOrSignOut = "Lock Shop PIN"
@@ -1026,35 +1044,34 @@ object EnglishStrings : AppStrings {
     override val lateFeePaid = "Late Fee Paid"
     override val method = "Method"
 
-    override val aiAssistantBtn = "AI Advisor"
-    override val aiAssistantEmptyTitle = "Gemini AI Shop Advisor"
-    override val aiAssistantEmptyDesc = "Ask about daily sales, profit & loss, overdue WhatsApp reminders, low stock, or scan a product/bill photo."
-    override val aiQuickInsights = "Analyze Sales & Profit"
-    override val aiQuickRecovery = "WhatsApp Recovery Draft"
-    override val aiQuickStock = "Low Stock & Reorder Advice"
-    override val aiAskHint = "Ask Gemini about shop, prices, or installments..."
-    override val aiAttachPhoto = "Scan / Attach Photo"
+    override val aiAssistantBtn = "Business Advisor"
+    override val aiAssistantEmptyTitle = "Smart Business Desk"
+    override val aiAssistantEmptyDesc = "Review daily profit & loss, prepare polite WhatsApp installment reminders, check stock reorder priorities, or attach a product/bill photo."
+    override val aiQuickInsights = "Sales & Profit Summary"
+    override val aiQuickRecovery = "WhatsApp Recovery Message"
+    override val aiQuickStock = "Stock Reorder Check"
+    override val aiAskHint = "Ask about daily hisab, stock, or recovery..."
+    override val aiAttachPhoto = "Attach Bill / Product Photo"
     override val aiPhotoAttached = "Photo Attached ✓"
     override val aiSend = "Send"
     override val aiClearChat = "Clear"
-    override val aiThinking = "Gemini is thinking..."
+    override val aiThinking = "Preparing business report..."
     override val aiShareReply = "Share"
+
+    override val modelDocsRequiredLabel = "Required Model Documents"
+    override val modelDocsCompulsoryHint = "Complete required ID fields and verify compulsory documents for this model."
+    override val checkModelDocsBtn = "Complete Model Docs & Serial*"
+    override val compulsoryTag = "Required"
 
     override val portalLoginTitle = "ElectroPOS Access Portal"
     override val portalLoginSubtitle = "Sign in with the Gmail & Password assigned by your Admin"
     override val portalEmailLabel = "Gmail / Email Address"
     override val portalPasswordLabel = "Password"
     override val portalSignInBtn = "Open Account"
-    override val portalAdminSetupBtn = "First-Time Admin Setup"
     override val portalAdminSetupTitle = "Create Super Admin Account"
     override val portalAdminSetupDesc = "Set your master Gmail and password to control all shops, create shop accounts, and manage everything."
     override val portalConfirmPasswordLabel = "Confirm Password"
     override val portalCreateAdminBtn = "Create Admin & Open Panel"
-    override val portalActivateKeyBtn = "Have a Shop Key from Admin?"
-    override val portalActivateKeyTitle = "Activate Shop Account"
-    override val portalActivateKeyDesc = "Paste the Shop Key shared by your Admin, then sign in using your Gmail and Password."
-    override val portalShopKeyHint = "Paste EPOS1:... key here"
-    override val portalImportKeyBtn = "Activate Shop"
     override val adminPanelTitle = "Super Admin Panel"
     override val adminCreateShopBtn = "+ Create Shop"
     override val adminTotalShops = "Total Shops"
@@ -1062,7 +1079,6 @@ object EnglishStrings : AppStrings {
     override val adminSuspendedShops = "Suspended"
     override val adminSearchShopsHint = "Search shop, owner, phone, or Gmail..."
     override val adminOpenShopBtn = "Open & Control Shop"
-    override val adminShareKeyBtn = "Shop Key"
     override val adminEditShopBtn = "Edit / Password"
     override val adminSuspendShop = "Suspend"
     override val adminActivateShop = "Activate"
@@ -1086,6 +1102,19 @@ object EnglishStrings : AppStrings {
     override val adminNoShopsDesc = "Tap '+ Create Shop' to assign a Gmail and password for any shopkeeper. Without your credentials, no shop can open."
     override val signOutShopAccount = "Sign Out Shop Account"
     override val lockStaffPin = "Lock Screen (PIN)"
+
+    override val adminPackageLabel = "Shop Subscription Package"
+    override val adminRenewPackageLabel = "Reset / Renew Package From Today"
+    override val adminRenewNowBtn = "Renew"
+    override val pkgStatusLifetime = "Lifetime"
+    override val pkgStatusExpired = "Expired"
+    override val pkgExpiringSoonBannerTitle = "Package Expiring Soon"
+    override val pkgExpiredTitle = "Package Expired"
+    override val pkgExpiredDesc = "Your shop subscription package has expired. Please contact Admin to renew your package and continue using your shop."
+    override val pkgExpiresOnLabel = "Expires on"
+    override val pkgDaysLeftSuffix = "day(s) left"
+    override val pkgContactAdminToRenew = "Please contact your Admin to renew before expiry so your shop access is not interrupted."
+    override val pkgGotItBtn = "Understood"
 }
 
 object UrduStrings : AppStrings {
@@ -1129,7 +1158,7 @@ object UrduStrings : AppStrings {
     override val titleReports = "رپورٹس اور تجزیہ"
     override val titleReturns = "واپسی اور وارنٹی"
     override val titleSettings = "سیٹنگز اور زبان"
-    override val titleAiAssistant = "Gemini AI دکان اسسٹنٹ"
+    override val titleAiAssistant = "کاروباری مشیر"
 
     override val synced = "سنک شدہ"
     override val switchOrSignOut = "PIN لاک کریں"
@@ -1448,35 +1477,34 @@ object UrduStrings : AppStrings {
     override val lateFeePaid = "تاخیر جرمانہ"
     override val method = "طریقہ ادائیگی"
 
-    override val aiAssistantBtn = "AI اسسٹنٹ"
-    override val aiAssistantEmptyTitle = "Gemini AI دکان اسسٹنٹ"
-    override val aiAssistantEmptyDesc = "اپنی دکان کی فروخت، نفع نقصان، اقساط یاددہانی، کم اسٹاک یا کسی پراڈکٹ/بل کی تصویر کے بارے میں پوچھیں۔"
-    override val aiQuickInsights = "فروخت اور منافع کا تجزیہ"
+    override val aiAssistantBtn = "کاروباری مشیر"
+    override val aiAssistantEmptyTitle = "اسمارٹ کاروباری ڈیسک"
+    override val aiAssistantEmptyDesc = "اپنی دکان کی فروخت، نفع نقصان، اقساط یاددہانی، کم اسٹاک یا کسی پراڈکٹ/بل کی تصویر کے بارے میں رہنمائی حاصل کریں۔"
+    override val aiQuickInsights = "فروخت اور منافع کا خلاصہ"
     override val aiQuickRecovery = "قسط یاددہانی میسج لکھیں"
-    override val aiQuickStock = "کم اسٹاک اور خریداری مشورہ"
-    override val aiAskHint = "دکان، قیمت یا اقساط کے بارے میں سوال لکھیں..."
-    override val aiAttachPhoto = "تصویر شامل کریں"
+    override val aiQuickStock = "کم اسٹاک اور خریداری چیک"
+    override val aiAskHint = "فروخت، اسٹاک یا قسط کے بارے میں لکھیں..."
+    override val aiAttachPhoto = "بل / پراڈکٹ تصویر لگائیں"
     override val aiPhotoAttached = "تصویر شامل ہے ✓"
     override val aiSend = "بھیجیں"
     override val aiClearChat = "صاف کریں"
-    override val aiThinking = "Gemini جواب تیار کر رہا ہے..."
+    override val aiThinking = "رپورٹ تیار ہو رہی ہے..."
     override val aiShareReply = "شیئر کریں"
+
+    override val modelDocsRequiredLabel = "ماڈل کے مطابق ضروری کاغذات"
+    override val modelDocsCompulsoryHint = "اس ماڈل کے لیے لازمی سیریل/نمبر درج کریں اور ضروری کاغذات کی تصدیق کریں۔"
+    override val checkModelDocsBtn = "ماڈل کے کاغذات اور سیریل مکمل کریں*"
+    override val compulsoryTag = "لازمی"
 
     override val portalLoginTitle = "الیکٹرو پوس لاگ ان پورٹل"
     override val portalLoginSubtitle = "اپنی دکان کھولنے کے لیے ایڈمن کا دیا ہوا جی میل اور پاس ورڈ درج کریں"
     override val portalEmailLabel = "جی میل / ای میل"
     override val portalPasswordLabel = "پاس ورڈ"
     override val portalSignInBtn = "اکاؤنٹ کھولیں"
-    override val portalAdminSetupBtn = "پہلی بار ایڈمن سیٹ اپ"
     override val portalAdminSetupTitle = "سپر ایڈمن اکاؤنٹ بنائیں"
     override val portalAdminSetupDesc = "تمام دکانوں کا کنٹرول، نئی دکان کا اکاؤنٹ بنانے اور مکمل انتظام کے لیے اپنا ایڈمن جی میل اور پاس ورڈ سیٹ کریں۔"
     override val portalConfirmPasswordLabel = "پاس ورڈ کی تصدیق"
     override val portalCreateAdminBtn = "ایڈمن بنائیں اور پینل کھولیں"
-    override val portalActivateKeyBtn = "ایڈمن سے شاپ کی (Key) ملی ہے؟"
-    override val portalActivateKeyTitle = "دکان اکاؤنٹ فعال کریں"
-    override val portalActivateKeyDesc = "ایڈمن کی بھیجی ہوئی شاپ کی (EPOS1:...) پیسٹ کریں، پھر اپنے جی میل اور پاس ورڈ سے لاگ ان کریں۔"
-    override val portalShopKeyHint = "EPOS1:... کی یہاں پیسٹ کریں"
-    override val portalImportKeyBtn = "دکان فعال کریں"
     override val adminPanelTitle = "سپر ایڈمن پینل"
     override val adminCreateShopBtn = "+ نئی دکان بنائیں"
     override val adminTotalShops = "کل دکانیں"
@@ -1484,7 +1512,6 @@ object UrduStrings : AppStrings {
     override val adminSuspendedShops = "بند / معطل"
     override val adminSearchShopsHint = "دکان، مالک، فون یا جی میل تلاش کریں..."
     override val adminOpenShopBtn = "دکان کھولیں / کنٹرول کریں"
-    override val adminShareKeyBtn = "شاپ کی"
     override val adminEditShopBtn = "ترمیم / پاس ورڈ"
     override val adminSuspendShop = "بند کریں"
     override val adminActivateShop = "چالو کریں"
@@ -1508,6 +1535,19 @@ object UrduStrings : AppStrings {
     override val adminNoShopsDesc = "کسی بھی دکاندار کو جی میل اور پاس ورڈ دینے کے لیے '+ نئی دکان بنائیں' پر کلک کریں۔ اس کے بغیر کوئی دکان نہیں کھلے گی۔"
     override val signOutShopAccount = "دکان اکاؤنٹ لاگ آؤٹ کریں"
     override val lockStaffPin = "اسکرین لاک (PIN)"
+
+    override val adminPackageLabel = "دکان کا پیکج منتخب کریں"
+    override val adminRenewPackageLabel = "پیکج آج سے دوبارہ شروع / تجدید کریں"
+    override val adminRenewNowBtn = "تجدید"
+    override val pkgStatusLifetime = "لائف ٹائم"
+    override val pkgStatusExpired = "ختم ہو چکا"
+    override val pkgExpiringSoonBannerTitle = "پیکج ختم ہونے والا ہے"
+    override val pkgExpiredTitle = "پیکج ختم ہو گیا ہے"
+    override val pkgExpiredDesc = "آپ کی دکان کا پیکج ختم ہو گیا ہے۔ دکان دوبارہ استعمال کرنے کے لیے براہ کرم ایڈمن سے پیکج تجدید کروائیں۔"
+    override val pkgExpiresOnLabel = "ختم ہونے کی تاریخ"
+    override val pkgDaysLeftSuffix = "دن باقی"
+    override val pkgContactAdminToRenew = "براہ کرم وقت ختم ہونے سے پہلے ایڈمن سے رابطہ کر کے پیکج تجدید کروائیں تاکہ آپ کا کام متاثر نہ ہو۔"
+    override val pkgGotItBtn = "سمجھ گیا"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

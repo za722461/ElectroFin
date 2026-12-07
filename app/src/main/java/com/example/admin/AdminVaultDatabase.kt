@@ -1,7 +1,6 @@
 package com.example.admin
 
 import android.content.Context
-import android.util.Base64
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -14,9 +13,56 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.util.SecurityUtils
 import kotlinx.coroutines.flow.Flow
-import org.json.JSONObject
+import java.util.Calendar
+
+enum class ShopSubscriptionPlan(
+    val labelEn: String,
+    val labelUr: String
+) {
+    MONTHLY("Monthly (1 Month)", "ماہانہ (1 ماہ)"),
+    SIX_MONTHS("6 Months", "6 ماہ"),
+    TWELVE_MONTHS("12 Months (1 Year)", "12 ماہ (1 سال)"),
+    LIFETIME("Lifetime", "لائف ٹائم");
+
+    fun calculateExpiryMillis(startMillis: Long): Long {
+        if (this == LIFETIME) return 0L
+        val cal = Calendar.getInstance().apply { timeInMillis = startMillis }
+        when (this) {
+            MONTHLY -> cal.add(Calendar.MONTH, 1)
+            SIX_MONTHS -> cal.add(Calendar.MONTH, 6)
+            TWELVE_MONTHS -> cal.add(Calendar.YEAR, 1)
+            LIFETIME -> Unit
+        }
+        return cal.timeInMillis
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): ShopSubscriptionPlan =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: LIFETIME
+    }
+}
+
+enum class SubscriptionAlertState {
+    ACTIVE,
+    EXPIRING_SOON,
+    EXPIRED,
+    LIFETIME
+}
+
+data class ShopSubscriptionInfo(
+    val plan: ShopSubscriptionPlan,
+    val state: SubscriptionAlertState,
+    val startedAt: Long,
+    val expiresAt: Long,
+    val daysRemaining: Long?
+) {
+    val shouldWarnBeforeExpiry: Boolean get() = state == SubscriptionAlertState.EXPIRING_SOON
+    val isExpired: Boolean get() = state == SubscriptionAlertState.EXPIRED
+}
 
 @Entity(tableName = "admin_credentials")
 data class AdminCredentialEntity(
@@ -43,10 +89,50 @@ data class ShopAccountEntity(
     val currencySymbol: String = "Rs.",
     val dbName: String = "electropos_shop_${SecurityUtils.newUuid().take(12)}.db",
     val isActive: Boolean = true,
+    val subscriptionPlan: String = ShopSubscriptionPlan.LIFETIME.name,
+    val planStartedAt: Long = System.currentTimeMillis(),
+    val planExpiresAt: Long = 0L,
     val notes: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+fun ShopAccountEntity.evaluateSubscription(nowMillis: Long = System.currentTimeMillis()): ShopSubscriptionInfo {
+    val plan = ShopSubscriptionPlan.fromRaw(subscriptionPlan)
+    if (plan == ShopSubscriptionPlan.LIFETIME || planExpiresAt <= 0L) {
+        return ShopSubscriptionInfo(
+            plan = ShopSubscriptionPlan.LIFETIME,
+            state = SubscriptionAlertState.LIFETIME,
+            startedAt = planStartedAt,
+            expiresAt = 0L,
+            daysRemaining = null
+        )
+    }
+    val remainingMillis = planExpiresAt - nowMillis
+    if (remainingMillis <= 0L) {
+        return ShopSubscriptionInfo(
+            plan = plan,
+            state = SubscriptionAlertState.EXPIRED,
+            startedAt = planStartedAt,
+            expiresAt = planExpiresAt,
+            daysRemaining = 0L
+        )
+    }
+    val dayMs = 86_400_000L
+    val daysLeft = ((remainingMillis + dayMs - 1L) / dayMs).coerceAtLeast(1L)
+    val state = if (remainingMillis <= 3L * dayMs) {
+        SubscriptionAlertState.EXPIRING_SOON
+    } else {
+        SubscriptionAlertState.ACTIVE
+    }
+    return ShopSubscriptionInfo(
+        plan = plan,
+        state = state,
+        startedAt = planStartedAt,
+        expiresAt = planExpiresAt,
+        daysRemaining = daysLeft
+    )
+}
 
 data class ShopLiveStats(
     val productsCount: Int = 0,
@@ -93,7 +179,7 @@ interface AdminVaultDao {
         AdminCredentialEntity::class,
         ShopAccountEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AdminVaultDatabase : RoomDatabase() {
@@ -103,76 +189,22 @@ abstract class AdminVaultDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AdminVaultDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE shop_accounts ADD COLUMN subscriptionPlan TEXT NOT NULL DEFAULT 'LIFETIME'")
+                db.execSQL("ALTER TABLE shop_accounts ADD COLUMN planStartedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE shop_accounts ADD COLUMN planExpiresAt INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): AdminVaultDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AdminVaultDatabase::class.java,
                     "electropos_admin_vault.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
         }
-    }
-}
-
-object ShopKeyCodec {
-    private const val PREFIX = "EPOS1:"
-
-    fun encode(shop: ShopAccountEntity): String {
-        val json = JSONObject().apply {
-            put("shopId", shop.shopId)
-            put("shopName", shop.shopName)
-            put("ownerName", shop.ownerName)
-            put("ownerPhone", shop.ownerPhone)
-            put("loginEmail", shop.loginEmail.trim().lowercase())
-            put("passwordSalt", shop.passwordSalt)
-            put("passwordHash", shop.passwordHash)
-            put("currencySymbol", shop.currencySymbol)
-            put("isActive", shop.isActive)
-            put("notes", shop.notes)
-            put("createdAt", shop.createdAt)
-            put("updatedAt", shop.updatedAt)
-        }.toString()
-        val encoded = Base64.encodeToString(json.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP)
-        val sig = SecurityUtils.sha256Short("electropos-key|$encoded", 8)
-        return "$PREFIX$encoded.$sig"
-    }
-
-    fun decode(rawToken: String): ShopAccountEntity? {
-        val trimmed = rawToken.trim()
-        if (!trimmed.startsWith(PREFIX)) return null
-        val body = trimmed.removePrefix(PREFIX)
-        val dotIdx = body.lastIndexOf('.')
-        if (dotIdx <= 0 || dotIdx >= body.length - 1) return null
-        val encoded = body.substring(0, dotIdx)
-        val sig = body.substring(dotIdx + 1)
-        val expectedSig = SecurityUtils.sha256Short("electropos-key|$encoded", 8)
-        if (!sig.equals(expectedSig, ignoreCase = true)) return null
-
-        return runCatching {
-            val jsonStr = String(Base64.decode(encoded, Base64.URL_SAFE), Charsets.UTF_8)
-            val obj = JSONObject(jsonStr)
-            val shopId = obj.getString("shopId").trim()
-            val email = obj.getString("loginEmail").trim().lowercase()
-            val salt = obj.getString("passwordSalt")
-            val hash = obj.getString("passwordHash")
-            if (shopId.isBlank() || email.isBlank() || salt.isBlank() || hash.isBlank()) return null
-            val safeId = shopId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(24)
-            ShopAccountEntity(
-                shopId = shopId,
-                shopName = obj.optString("shopName", "ElectroPOS Shop").ifBlank { "ElectroPOS Shop" },
-                ownerName = obj.optString("ownerName", "Shop Owner"),
-                ownerPhone = obj.optString("ownerPhone", ""),
-                loginEmail = email,
-                passwordSalt = salt,
-                passwordHash = hash,
-                currencySymbol = obj.optString("currencySymbol", "Rs.").ifBlank { "Rs." },
-                dbName = "electropos_shop_$safeId.db",
-                isActive = obj.optBoolean("isActive", true),
-                notes = obj.optString("notes", ""),
-                createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
-                updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
-            )
-        }.getOrNull()
     }
 }

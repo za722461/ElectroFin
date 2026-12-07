@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,10 +13,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -22,7 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -31,23 +33,31 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.admin.AdminUiState
-import com.example.admin.ShopAccountEntity
+import com.example.admin.AdminViewModel
+import com.example.auth.onGoogleSignInClicked
 import com.example.data.preferences.AppLanguage
 import com.example.ui.i18n.LanguageTogglePill
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.CobaltPrimary
 import com.example.ui.theme.TealSecondary
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PortalAuthScreen(
     uiState: AdminUiState,
     currentLanguage: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
+    isFirebaseConfigured: Boolean = false,
     onLogin: (email: String, password: String, onError: (String) -> Unit) -> Unit,
     onSetupAdmin: (email: String, password: String, confirmPassword: String, onError: (String) -> Unit) -> Unit,
-    onActivateShopKey: (rawKey: String, onSuccess: (ShopAccountEntity) -> Unit, onError: (String) -> Unit) -> Unit
+    onRestoreAdminFromCloud: (uid: String, googleEmail: String, onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit = { _, _, _, onErr ->
+        onErr("Cloud restore unavailable.")
+    }
 ) {
     val s = LocalAppStrings.current
 
@@ -55,22 +65,14 @@ fun PortalAuthScreen(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var infoMessage by remember { mutableStateOf<String?>(null) }
 
     var showAdminSetupDialog by remember { mutableStateOf(false) }
-    var showShopKeyDialog by remember { mutableStateOf(false) }
+    var logoTapCount by remember { mutableIntStateOf(0) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        CobaltPrimary.copy(alpha = 0.14f),
-                        MaterialTheme.colorScheme.background
-                    )
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         Column(
@@ -94,6 +96,24 @@ fun PortalAuthScreen(
                 modifier = Modifier
                     .size(84.dp)
                     .clip(RoundedCornerShape(22.dp))
+                    .combinedClickable(
+                        onClick = {
+                            if (!uiState.hasAdminConfigured) {
+                                logoTapCount++
+                                if (logoTapCount >= 5) {
+                                    logoTapCount = 0
+                                    showAdminSetupDialog = true
+                                }
+                            }
+                        },
+                        onLongClick = {
+                            if (!uiState.hasAdminConfigured) {
+                                logoTapCount = 0
+                                showAdminSetupDialog = true
+                            }
+                        }
+                    )
+                    .testTag("portal_brand_logo")
             )
             Spacer(Modifier.height(14.dp))
             Text(
@@ -111,9 +131,13 @@ fun PortalAuthScreen(
             )
             Spacer(Modifier.height(20.dp))
 
-            ElevatedCard(
+            OutlinedCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large
+                shape = MaterialTheme.shapes.large,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.outlinedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -125,11 +149,7 @@ fun PortalAuthScreen(
                     ) {
                         Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = TealSecondary)
                         Text(
-                            text = if (uiState.hasAdminConfigured) {
-                                "${s.shopOwner} / ${s.adminPanelTitle}"
-                            } else {
-                                s.portalAdminSetupBtn
-                            },
+                            text = s.shopOwner,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -193,25 +213,9 @@ fun PortalAuthScreen(
                         }
                     }
 
-                    if (!infoMessage.isNullOrBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = infoMessage!!,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-
                     Button(
                         onClick = {
                             errorMessage = null
-                            infoMessage = null
                             onLogin(email, password) { err ->
                                 errorMessage = err
                             }
@@ -225,34 +229,6 @@ fun PortalAuthScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(s.portalSignInBtn, fontWeight = FontWeight.SemiBold)
                     }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                    if (!uiState.hasAdminConfigured && !uiState.isShopManagedDevice) {
-                        FilledTonalButton(
-                            onClick = { showAdminSetupDialog = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("open_admin_setup_button")
-                        ) {
-                            Icon(Icons.Filled.AdminPanelSettings, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(s.portalAdminSetupBtn, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = { showShopKeyDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("open_shop_key_button")
-                    ) {
-                        Icon(Icons.Filled.Key, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(s.portalActivateKeyBtn)
-                    }
                 }
             }
         }
@@ -260,45 +236,35 @@ fun PortalAuthScreen(
 
     if (showAdminSetupDialog) {
         FirstTimeAdminSetupDialog(
+            isFirebaseConfigured = isFirebaseConfigured,
             onDismiss = { showAdminSetupDialog = false },
             onSubmit = { adminEmail, pass, confirm, setErr ->
                 onSetupAdmin(adminEmail, pass, confirm) { err ->
                     setErr(err)
                 }
-            }
-        )
-    }
-
-    if (showShopKeyDialog) {
-        ActivateShopKeyDialog(
-            onDismiss = { showShopKeyDialog = false },
-            onImport = { keyText, setErr ->
-                onActivateShopKey(
-                    keyText,
-                    { activatedShop ->
-                        email = activatedShop.loginEmail
-                        password = ""
-                        errorMessage = null
-                        infoMessage = "${activatedShop.shopName} (${activatedShop.loginEmail}) — ${s.portalLoginSubtitle}"
-                        showShopKeyDialog = false
-                    },
-                    { err -> setErr(err) }
-                )
-            }
+            },
+            onRestoreFromCloud = onRestoreAdminFromCloud
         )
     }
 }
 
 @Composable
 private fun FirstTimeAdminSetupDialog(
+    isFirebaseConfigured: Boolean,
     onDismiss: () -> Unit,
-    onSubmit: (email: String, password: String, confirmPassword: String, onError: (String) -> Unit) -> Unit
+    onSubmit: (email: String, password: String, confirmPassword: String, onError: (String) -> Unit) -> Unit,
+    onRestoreFromCloud: (uid: String, googleEmail: String, onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit
 ) {
     val s = LocalAppStrings.current
-    var adminEmail by remember { mutableStateOf("za722461@gmail.com") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val adminEmail = AdminViewModel.AUTHORIZED_OWNER_EMAIL
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var isRestoringCloud by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -306,7 +272,10 @@ private fun FirstTimeAdminSetupDialog(
         icon = { Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(s.portalAdminSetupTitle) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = s.portalAdminSetupDesc,
                     style = MaterialTheme.typography.bodySmall,
@@ -314,10 +283,9 @@ private fun FirstTimeAdminSetupDialog(
                 )
                 OutlinedTextField(
                     value = adminEmail,
-                    onValueChange = {
-                        adminEmail = it
-                        errorMsg = null
-                    },
+                    onValueChange = {},
+                    readOnly = true,
+                    enabled = false,
                     label = { Text(s.portalEmailLabel) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,
@@ -368,6 +336,75 @@ private fun FirstTimeAdminSetupDialog(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+                if (isFirebaseConfigured) {
+                    HorizontalDivider()
+                    OutlinedButton(
+                        onClick = {
+                            errorMsg = null
+                            isRestoringCloud = true
+                            val current = runCatching { Firebase.auth.currentUser }.getOrNull()
+                            if (current != null) {
+                                onRestoreFromCloud(
+                                    current.uid,
+                                    current.email.orEmpty(),
+                                    {
+                                        isRestoringCloud = false
+                                        onDismiss()
+                                    },
+                                    { err ->
+                                        isRestoringCloud = false
+                                        errorMsg = err
+                                    }
+                                )
+                            } else {
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = {
+                                        val user = runCatching { Firebase.auth.currentUser }.getOrNull()
+                                        if (user == null) {
+                                            isRestoringCloud = false
+                                            errorMsg = "Google authentication failed."
+                                        } else {
+                                            onRestoreFromCloud(
+                                                user.uid,
+                                                user.email.orEmpty(),
+                                                {
+                                                    isRestoringCloud = false
+                                                    onDismiss()
+                                                },
+                                                { err ->
+                                                    isRestoringCloud = false
+                                                    errorMsg = err
+                                                }
+                                            )
+                                        }
+                                    },
+                                    onAuthError = {
+                                        isRestoringCloud = false
+                                        errorMsg = it
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = { isRestoringCloud = false }
+                                )
+                            }
+                        },
+                        enabled = !isRestoringCloud,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("admin_cloud_restore_button")
+                    ) {
+                        if (isRestoringCloud) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        } else {
+                            Icon(Icons.Filled.CloudDownload, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(s.adminRestoreShopsBtn)
+                    }
+                }
             }
         },
         confirmButton = {
@@ -382,69 +419,6 @@ private fun FirstTimeAdminSetupDialog(
                     .testTag("create_admin_submit_button")
             ) {
                 Text(s.portalCreateAdminBtn)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
-                Text(s.cancel)
-            }
-        }
-    )
-}
-
-@Composable
-private fun ActivateShopKeyDialog(
-    onDismiss: () -> Unit,
-    onImport: (rawKey: String, onError: (String) -> Unit) -> Unit
-) {
-    val s = LocalAppStrings.current
-    var rawKey by remember { mutableStateOf("") }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(s.portalActivateKeyTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = s.portalActivateKeyDesc,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = rawKey,
-                    onValueChange = {
-                        rawKey = it
-                        errorMsg = null
-                    },
-                    label = { Text(s.adminShareKeyBtn) },
-                    placeholder = { Text(s.portalShopKeyHint) },
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("shop_key_input")
-                )
-                if (!errorMsg.isNullOrBlank()) {
-                    Text(
-                        text = errorMsg!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onImport(rawKey) { err -> errorMsg = err }
-                },
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("import_shop_key_button")
-            ) {
-                Text(s.portalImportKeyBtn)
             }
         },
         dismissButton = {

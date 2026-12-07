@@ -38,8 +38,7 @@ data class BusinessSettings(
     val syncAuthToken: String = "",
     val autoSyncEnabled: Boolean = true,
     val agreementTerms: String = DEFAULT_AGREEMENT_TERMS,
-    val activeUserId: Long = -1L,
-    val isShopManagedDevice: Boolean = false
+    val activeUserId: Long = -1L
 ) {
     companion object {
         const val DEFAULT_AGREEMENT_TERMS =
@@ -78,7 +77,6 @@ class AppPreferences private constructor(
         val AUTO_SYNC = booleanPreferencesKey("auto_sync")
         val AGREEMENT_TERMS = stringPreferencesKey("agreement_terms")
         val ACTIVE_USER_ID = longPreferencesKey("active_user_id")
-        val SHOP_MANAGED_DEVICE = booleanPreferencesKey("shop_managed_device")
     }
 
     val settingsFlow: Flow<BusinessSettings> = store.data.map { prefs ->
@@ -99,8 +97,7 @@ class AppPreferences private constructor(
             syncAuthToken = prefs[Keys.SYNC_AUTH_TOKEN] ?: "",
             autoSyncEnabled = prefs[Keys.AUTO_SYNC] ?: true,
             agreementTerms = prefs[Keys.AGREEMENT_TERMS] ?: BusinessSettings.DEFAULT_AGREEMENT_TERMS,
-            activeUserId = prefs[Keys.ACTIVE_USER_ID] ?: -1L,
-            isShopManagedDevice = prefs[Keys.SHOP_MANAGED_DEVICE] ?: false
+            activeUserId = prefs[Keys.ACTIVE_USER_ID] ?: -1L
         )
     }
 
@@ -148,10 +145,6 @@ class AppPreferences private constructor(
 
     suspend fun setActiveUserId(userId: Long) {
         store.edit { it[Keys.ACTIVE_USER_ID] = userId }
-    }
-
-    suspend fun setShopManagedDevice(managed: Boolean) {
-        store.edit { it[Keys.SHOP_MANAGED_DEVICE] = managed }
     }
 
     companion object {

@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -19,10 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -32,8 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.admin.AdminUiState
 import com.example.admin.ShopAccountEntity
-import com.example.admin.ShopKeyCodec
 import com.example.admin.ShopLiveStats
+import com.example.admin.ShopSubscriptionPlan
+import com.example.admin.SubscriptionAlertState
+import com.example.admin.evaluateSubscription
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOutGoogle
 import com.example.data.preferences.AppLanguage
@@ -45,6 +45,8 @@ import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ProfitGreen
 import com.example.ui.theme.ProfitGreenContainer
 import com.example.ui.theme.TealSecondary
+import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.WarningAmberContainer
 import com.example.util.FormatUtils
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -69,10 +71,13 @@ fun AdminPanelScreen(
         rawPassword: String,
         currencySymbol: String,
         notes: String,
+        subscriptionPlan: ShopSubscriptionPlan,
+        renewPackage: Boolean,
         onSuccess: (ShopAccountEntity, String?) -> Unit,
         onError: (String) -> Unit
     ) -> Unit,
     onToggleShopActive: (ShopAccountEntity) -> Unit,
+    onRenewShop: (ShopAccountEntity) -> Unit = {},
     onDeleteShop: (ShopAccountEntity) -> Unit,
     onEnterShopAsAdmin: (ShopAccountEntity) -> Unit,
     onUpdateAdminCredentials: (
@@ -105,18 +110,16 @@ fun AdminPanelScreen(
     var showShopFormDialog by remember { mutableStateOf(false) }
     var editingShop by remember { mutableStateOf<ShopAccountEntity?>(null) }
 
-    var shareKeyShop by remember { mutableStateOf<Pair<ShopAccountEntity, String?>?>(null) }
     var confirmDeleteShop by remember { mutableStateOf<ShopAccountEntity?>(null) }
     var showAdminSecurityDialog by remember { mutableStateOf(false) }
     var cloudError by remember { mutableStateOf<String?>(null) }
     var isConnectingGoogle by remember { mutableStateOf(false) }
 
     BackHandler(
-        enabled = showShopFormDialog || shareKeyShop != null || confirmDeleteShop != null || showAdminSecurityDialog
+        enabled = showShopFormDialog || confirmDeleteShop != null || showAdminSecurityDialog
     ) {
         when {
             confirmDeleteShop != null -> confirmDeleteShop = null
-            shareKeyShop != null -> shareKeyShop = null
             showShopFormDialog -> showShopFormDialog = false
             showAdminSecurityDialog -> showAdminSecurityDialog = false
         }
@@ -228,7 +231,7 @@ fun AdminPanelScreen(
                             modifier = Modifier
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(CobaltPrimary, TealSecondary)
+                                        listOf(Color(0xFF0F2537), Color(0xFF1A365D))
                                     )
                                 )
                                 .padding(18.dp),
@@ -474,7 +477,7 @@ fun AdminPanelScreen(
                             stats = stats,
                             onOpenShop = { onEnterShopAsAdmin(shop) },
                             onToggleActive = { onToggleShopActive(shop) },
-                            onShareKey = { shareKeyShop = shop to null },
+                            onRenewShop = { onRenewShop(shop) },
                             onEditShop = {
                                 editingShop = shop
                                 showShopFormDialog = true
@@ -491,7 +494,7 @@ fun AdminPanelScreen(
         ShopAccountFormDialog(
             editingShop = editingShop,
             onDismiss = { showShopFormDialog = false },
-            onSave = { shopName, ownerName, ownerPhone, loginEmail, rawPassword, currency, notes, setErr ->
+            onSave = { shopName, ownerName, ownerPhone, loginEmail, rawPassword, currency, notes, selectedPlan, renewPkg, setErr ->
                 onCreateOrUpdateShop(
                     editingShop,
                     shopName,
@@ -501,21 +504,14 @@ fun AdminPanelScreen(
                     rawPassword,
                     currency,
                     notes,
-                    { savedShop, plainPass ->
+                    selectedPlan,
+                    renewPkg,
+                    { _, _ ->
                         showShopFormDialog = false
-                        shareKeyShop = savedShop to plainPass
                     },
                     { err -> setErr(err) }
                 )
             }
-        )
-    }
-
-    shareKeyShop?.let { (shop, assignedPassword) ->
-        ShareShopKeyDialog(
-            shop = shop,
-            newlyAssignedPassword = assignedPassword,
-            onDismiss = { shareKeyShop = null }
         )
     }
 
@@ -592,11 +588,33 @@ private fun AdminShopCard(
     stats: ShopLiveStats,
     onOpenShop: () -> Unit,
     onToggleActive: () -> Unit,
-    onShareKey: () -> Unit,
+    onRenewShop: () -> Unit,
     onEditShop: () -> Unit,
     onDeleteShop: () -> Unit
 ) {
     val s = LocalAppStrings.current
+    val subInfo = remember(shop.subscriptionPlan, shop.planExpiresAt, shop.planStartedAt) {
+        shop.evaluateSubscription()
+    }
+    val pkgBg = when (subInfo.state) {
+        SubscriptionAlertState.EXPIRED -> MaterialTheme.colorScheme.errorContainer
+        SubscriptionAlertState.EXPIRING_SOON -> WarningAmberContainer
+        SubscriptionAlertState.ACTIVE, SubscriptionAlertState.LIFETIME -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val pkgFg = when (subInfo.state) {
+        SubscriptionAlertState.EXPIRED -> MaterialTheme.colorScheme.error
+        SubscriptionAlertState.EXPIRING_SOON -> WarningAmber
+        SubscriptionAlertState.ACTIVE, SubscriptionAlertState.LIFETIME -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val pkgSummary = when (subInfo.state) {
+        SubscriptionAlertState.LIFETIME -> "${s.subscriptionPlanLabel(subInfo.plan)} (${s.pkgStatusLifetime})"
+        SubscriptionAlertState.EXPIRED -> "${s.subscriptionPlanLabel(subInfo.plan)} • ${s.pkgStatusExpired}"
+        SubscriptionAlertState.EXPIRING_SOON, SubscriptionAlertState.ACTIVE -> {
+            val days = subInfo.daysRemaining ?: 0L
+            "${s.subscriptionPlanLabel(subInfo.plan)} • $days ${s.pkgDaysLeftSuffix} (${FormatUtils.formatDate(subInfo.expiresAt)})"
+        }
+    }
+
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large
@@ -610,7 +628,7 @@ private fun AdminShopCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -648,6 +666,20 @@ private fun AdminShopCard(
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                         color = MaterialTheme.colorScheme.primary
                     )
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(pkgBg)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = pkgSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = pkgFg
+                        )
+                    }
                     if (shop.notes.isNotBlank()) {
                         Text(
                             text = shop.notes,
@@ -696,16 +728,6 @@ private fun AdminShopCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilledTonalButton(
-                    onClick = onShareKey,
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("admin_key_shop_${shop.shopId}")
-                ) {
-                    Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(s.adminShareKeyBtn)
-                }
                 OutlinedButton(
                     onClick = onEditShop,
                     modifier = Modifier
@@ -715,6 +737,18 @@ private fun AdminShopCard(
                     Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(s.adminEditShopBtn)
+                }
+                if (subInfo.plan != ShopSubscriptionPlan.LIFETIME) {
+                    FilledTonalButton(
+                        onClick = onRenewShop,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("admin_renew_shop_${shop.shopId}")
+                    ) {
+                        Icon(Icons.Filled.Autorenew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(s.adminRenewNowBtn)
+                    }
                 }
                 OutlinedButton(
                     onClick = onDeleteShop,
@@ -752,6 +786,7 @@ private fun ShopStatCell(label: String, value: String, modifier: Modifier = Modi
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShopAccountFormDialog(
     editingShop: ShopAccountEntity?,
@@ -764,6 +799,8 @@ private fun ShopAccountFormDialog(
         rawPassword: String,
         currency: String,
         notes: String,
+        selectedPlan: ShopSubscriptionPlan,
+        renewPackage: Boolean,
         onError: (String) -> Unit
     ) -> Unit
 ) {
@@ -776,6 +813,13 @@ private fun ShopAccountFormDialog(
     var showPassword by remember { mutableStateOf(false) }
     var currency by remember(editingShop) { mutableStateOf(editingShop?.currencySymbol ?: "Rs.") }
     var notes by remember(editingShop) { mutableStateOf(editingShop?.notes ?: "") }
+    var selectedPlan by remember(editingShop) {
+        mutableStateOf(
+            if (editingShop != null) ShopSubscriptionPlan.fromRaw(editingShop.subscriptionPlan)
+            else ShopSubscriptionPlan.MONTHLY
+        )
+    }
+    var renewPackage by remember(editingShop) { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -838,6 +882,56 @@ private fun ShopAccountFormDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("form_shop_password_input")
                 )
+
+                Text(
+                    text = s.adminPackageLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ShopSubscriptionPlan.entries.forEach { plan ->
+                        FilterChip(
+                            selected = selectedPlan == plan,
+                            onClick = {
+                                selectedPlan = plan
+                                if (editingShop != null && editingShop.subscriptionPlan != plan.name) {
+                                    renewPackage = true
+                                }
+                            },
+                            label = { Text(s.subscriptionPlanLabel(plan)) },
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("form_plan_${plan.name.lowercase()}")
+                        )
+                    }
+                }
+                if (editingShop != null && selectedPlan != ShopSubscriptionPlan.LIFETIME) {
+                    val existingInfo = remember(editingShop) { editingShop.evaluateSubscription() }
+                    if (existingInfo.expiresAt > 0L && editingShop.subscriptionPlan == selectedPlan.name) {
+                        Text(
+                            text = "${s.pkgExpiresOnLabel}: ${FormatUtils.formatDate(existingInfo.expiresAt)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = renewPackage,
+                            onCheckedChange = { renewPackage = it }
+                        )
+                        Text(
+                            text = s.adminRenewPackageLabel,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = currency,
                     onValueChange = { currency = it },
@@ -864,7 +958,17 @@ private fun ShopAccountFormDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onSave(shopName, ownerName, ownerPhone, loginEmail, password, currency, notes) { err ->
+                    onSave(
+                        shopName,
+                        ownerName,
+                        ownerPhone,
+                        loginEmail,
+                        password,
+                        currency,
+                        notes,
+                        selectedPlan,
+                        renewPackage
+                    ) { err ->
                         errorMsg = err
                     }
                 },
@@ -878,106 +982,6 @@ private fun ShopAccountFormDialog(
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
                 Text(s.cancel)
-            }
-        }
-    )
-}
-
-@Composable
-private fun ShareShopKeyDialog(
-    shop: ShopAccountEntity,
-    newlyAssignedPassword: String?,
-    onDismiss: () -> Unit
-) {
-    val s = LocalAppStrings.current
-    val context = LocalContext.current
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-    val shopKey = remember(shop) { ShopKeyCodec.encode(shop) }
-    var copiedFeedback by remember { mutableStateOf(false) }
-
-    val shareText = buildString {
-        appendLine("ElectroPOS Shop Credentials")
-        appendLine("Shop: ${shop.shopName}")
-        appendLine("Gmail: ${shop.loginEmail}")
-        if (!newlyAssignedPassword.isNullOrBlank()) {
-            appendLine("Password: $newlyAssignedPassword")
-        }
-        appendLine("Shop Key:")
-        append(shopKey)
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text("${shop.shopName} — ${s.adminShareKeyBtn}") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Gmail: ${shop.loginEmail}",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily),
-                    fontWeight = FontWeight.Bold
-                )
-                if (!newlyAssignedPassword.isNullOrBlank()) {
-                    Text(
-                        text = "Password: $newlyAssignedPassword",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = shopKey,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-                if (copiedFeedback) {
-                    Text(
-                        text = "✓ Copied",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ProfitGreen
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, shareText)
-                    }
-                    context.startActivity(Intent.createChooser(intent, s.adminShareKeyBtn))
-                },
-                modifier = Modifier.minimumInteractiveComponentSize()
-            ) {
-                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(s.aiShareReply)
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    onClick = {
-                        clipboard.setText(AnnotatedString(shopKey))
-                        copiedFeedback = true
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Text("Copy Key")
-                }
-                TextButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
-                    Text(s.close)
-                }
             }
         }
     )

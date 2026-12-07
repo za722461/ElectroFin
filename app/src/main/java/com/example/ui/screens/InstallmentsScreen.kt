@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.local.*
+import com.example.data.preferences.AppLanguage
 import com.example.data.repository.InstallmentPlanInput
 import com.example.ui.components.EmptyStateBanner
 import com.example.ui.components.SyncBadge
@@ -390,38 +391,22 @@ private fun NewInstallmentPlanForm(
         if (uri != null) cnicBackUri = uri.toString()
     }
 
-    // Category-Specific Unit & Document Fields (Mobile IMEI vs Bike Documents vs Serial)
-    var mobileImei1 by remember(selectedProduct) {
-        mutableStateOf(
-            if (selectedProduct?.category == ProductCategory.MOBILE_PHONES) selectedProduct?.serialOrImei ?: "" else ""
-        )
+    // Model-Specific Unit & Document Verification (Adapts dynamically to Product Category & Model)
+    val docProfile = remember(selectedProduct) {
+        selectedProduct?.let { ModelDocumentRequirements.profileFor(it) }
     }
-    var mobileImei2 by remember(selectedProduct) { mutableStateOf("") }
-    var mobileBoxPhotoUri by remember(selectedProduct) { mutableStateOf("") }
+    var primaryDocId by remember(selectedProduct) {
+        mutableStateOf(selectedProduct?.serialOrImei ?: "")
+    }
+    var secondaryDocId by remember(selectedProduct) { mutableStateOf("") }
+    var tertiaryDocId by remember(selectedProduct) { mutableStateOf("") }
+    var checkedDocKeys by remember(selectedProduct) {
+        mutableStateOf(emptySet<String>())
+    }
+    var modelDocPhotoUri by remember(selectedProduct) { mutableStateOf("") }
 
-    var bikeEngineNo by remember(selectedProduct) {
-        mutableStateOf(
-            if (selectedProduct?.category == ProductCategory.MOTORCYCLES) selectedProduct?.serialOrImei ?: "" else ""
-        )
-    }
-    var bikeChassisNo by remember(selectedProduct) { mutableStateOf("") }
-    var bikeRegNo by remember(selectedProduct) { mutableStateOf("") }
-    var bikeDocChecklist by remember(selectedProduct) { mutableStateOf(setOf("Original Invoice / File")) }
-    var bikeDocPhotoUri by remember(selectedProduct) { mutableStateOf("") }
-
-    var otherSerialNo by remember(selectedProduct) {
-        mutableStateOf(
-            if (selectedProduct?.category != ProductCategory.MOBILE_PHONES &&
-                selectedProduct?.category != ProductCategory.MOTORCYCLES
-            ) selectedProduct?.serialOrImei ?: "" else ""
-        )
-    }
-
-    val bikeDocPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) bikeDocPhotoUri = uri.toString()
-    }
-    val mobileBoxPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) mobileBoxPhotoUri = uri.toString()
+    val modelDocPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) modelDocPhotoUri = uri.toString()
     }
 
     val instPrice = instPriceStr.toDoubleOrNull() ?: (selectedProduct?.installmentPrice ?: 0.0)
@@ -444,7 +429,11 @@ private fun NewInstallmentPlanForm(
         }
     }
     val isCustomerDataComplete = missingCustomerFields.isEmpty()
-    val isMobileImeiValid = selectedProduct?.category != ProductCategory.MOBILE_PHONES || mobileImei1.isNotBlank()
+    val isPrimaryDocIdValid = docProfile?.let { !it.isPrimaryIdRequired || primaryDocId.isNotBlank() } ?: true
+    val compulsoryDocKeys = remember(docProfile) {
+        docProfile?.checklist?.filter { it.isCompulsory }?.map { it.key }?.toSet().orEmpty()
+    }
+    val areCompulsoryDocsChecked = compulsoryDocKeys.all { it in checkedDocKeys }
 
     Column(
         modifier = Modifier
@@ -482,108 +471,143 @@ private fun NewInstallmentPlanForm(
             }
         }
         selectedProduct?.let { p ->
+            val profile = docProfile ?: ModelDocumentRequirements.profileFor(p)
+            val isUrdu = s.language == AppLanguage.URDU
             Text(
-                "${s.categoryLabel(p.category)} | ${p.modelNumber} | ${s.cashWord}: ${FormatUtils.formatCurrency(p.retailPrice, currencySymbol)}",
+                "${s.categoryLabel(p.category)} | ${p.modelNumber.ifBlank { p.name }} | ${s.cashWord}: ${FormatUtils.formatCurrency(p.retailPrice, currencySymbol)}",
                 style = MaterialTheme.typography.bodySmall
             )
-            when (p.category) {
-                ProductCategory.MOBILE_PHONES -> {
-                    ElevatedCard(shape = MaterialTheme.shapes.medium) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedCard(
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isUrdu) profile.badgeUr else profile.badgeEn,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
                             Text(
-                                s.mobileImeiVerifyTitle,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
+                                text = p.modelNumber.ifBlank { p.brand }.ifBlank { s.categoryLabel(p.category) },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
-                            OutlinedTextField(
-                                value = mobileImei1,
-                                onValueChange = { mobileImei1 = it },
-                                label = { Text(s.mobileImei1Req) },
-                                isError = mobileImei1.isBlank(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("inst_mobile_imei1")
-                            )
-                            OutlinedTextField(
-                                value = mobileImei2,
-                                onValueChange = { mobileImei2 = it },
-                                label = { Text(s.mobileImei2Opt) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedButton(
-                                onClick = { mobileBoxPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (mobileBoxPhotoUri.isBlank()) s.mobileBoxPhotoOpt else s.mobileBoxPhotoAttached)
-                            }
                         }
                     }
-                }
-                ProductCategory.MOTORCYCLES -> {
-                    ElevatedCard(shape = MaterialTheme.shapes.medium) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                s.bikeDocsTitle,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = bikeEngineNo,
-                                    onValueChange = { bikeEngineNo = it },
-                                    label = { Text(s.engineNumber) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f).testTag("inst_bike_engine")
+                    Text(
+                        text = if (isUrdu) profile.helperUr else profile.helperEn,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = primaryDocId,
+                        onValueChange = { primaryDocId = it },
+                        label = { Text(if (isUrdu) profile.primaryIdLabelUr else profile.primaryIdLabelEn) },
+                        isError = profile.isPrimaryIdRequired && primaryDocId.isBlank(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("inst_primary_doc_id")
+                    )
+                    if (profile.secondaryIdLabelEn != null) {
+                        OutlinedTextField(
+                            value = secondaryDocId,
+                            onValueChange = { secondaryDocId = it },
+                            label = { Text(if (isUrdu) (profile.secondaryIdLabelUr ?: profile.secondaryIdLabelEn) else profile.secondaryIdLabelEn) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("inst_secondary_doc_id")
+                        )
+                    }
+                    if (profile.tertiaryIdLabelEn != null) {
+                        OutlinedTextField(
+                            value = tertiaryDocId,
+                            onValueChange = { tertiaryDocId = it },
+                            label = { Text(if (isUrdu) (profile.tertiaryIdLabelUr ?: profile.tertiaryIdLabelEn) else profile.tertiaryIdLabelEn) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("inst_tertiary_doc_id")
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                    Text(
+                        text = s.modelDocsRequiredLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    profile.checklist.forEach { docItem ->
+                        val isChecked = docItem.key in checkedDocKeys
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Checkbox(
+                                    checked = isChecked,
+                                    onCheckedChange = { checked ->
+                                        checkedDocKeys = if (checked) checkedDocKeys + docItem.key else checkedDocKeys - docItem.key
+                                    },
+                                    modifier = Modifier.testTag("doc_check_${docItem.key}")
                                 )
-                                OutlinedTextField(
-                                    value = bikeChassisNo,
-                                    onValueChange = { bikeChassisNo = it },
-                                    label = { Text(s.chassisNumber) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f).testTag("inst_bike_chassis")
+                                Text(
+                                    text = if (isUrdu) docItem.titleUr else docItem.titleEn,
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
-                            OutlinedTextField(
-                                value = bikeRegNo,
-                                onValueChange = { bikeRegNo = it },
-                                label = { Text(s.regPlateOpt) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Text(s.bikeDocsCheckAttach, style = MaterialTheme.typography.labelMedium)
-                            listOf(
-                                "Original Invoice / File",
-                                "Smart Card / Reg Book",
-                                "Excise / Biometric Slip",
-                                "Sale / Transfer Letter"
-                            ).forEach { doc ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = doc in bikeDocChecklist,
-                                        onCheckedChange = { checked ->
-                                            bikeDocChecklist = if (checked) bikeDocChecklist + doc else bikeDocChecklist - doc
-                                        }
+                            if (docItem.isCompulsory) {
+                                Surface(
+                                    color = if (isChecked) ProfitGreenContainer else MaterialTheme.colorScheme.errorContainer,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = s.compulsoryTag,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isChecked) ProfitGreen else MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
-                                    Text(doc, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                            OutlinedButton(
-                                onClick = { bikeDocPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (bikeDocPhotoUri.isBlank()) s.attachBikeFilePhotoOpt else s.bikeDocAttached)
-                            }
                         }
                     }
-                }
-                else -> {
-                    OutlinedTextField(
-                        value = otherSerialNo,
-                        onValueChange = { otherSerialNo = it },
-                        label = { Text(s.unitSerialOpt) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+
+                    OutlinedButton(
+                        onClick = { modelDocPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("inst_attach_model_doc_photo")
+                    ) {
+                        Icon(Icons.Filled.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (modelDocPhotoUri.isBlank()) {
+                                if (isUrdu) profile.photoLabelUr else profile.photoLabelEn
+                            } else {
+                                if (isUrdu) profile.photoAttachedUr else profile.photoAttachedEn
+                            }
+                        )
+                    }
+
+                    if (!isPrimaryDocIdValid || !areCompulsoryDocsChecked) {
+                        Text(
+                            text = s.modelDocsCompulsoryHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
@@ -938,19 +962,25 @@ private fun NewInstallmentPlanForm(
         Button(
             onClick = {
                 val prod = selectedProduct ?: return@Button
-                val serialOverride = when (prod.category) {
-                    ProductCategory.MOBILE_PHONES -> buildList {
-                        if (mobileImei1.isNotBlank()) add("IMEI1: ${mobileImei1.trim()}")
-                        if (mobileImei2.isNotBlank()) add("IMEI2: ${mobileImei2.trim()}")
-                    }.joinToString(" | ")
-                    ProductCategory.MOTORCYCLES -> buildList {
-                        if (bikeEngineNo.isNotBlank()) add("Eng: ${bikeEngineNo.trim()}")
-                        if (bikeChassisNo.isNotBlank()) add("Chs: ${bikeChassisNo.trim()}")
-                        if (bikeRegNo.isNotBlank()) add("Reg: ${bikeRegNo.trim()}")
-                        if (bikeDocChecklist.isNotEmpty()) add("Docs: ${bikeDocChecklist.joinToString(", ")}")
-                    }.joinToString(" | ")
-                    else -> otherSerialNo.trim()
-                }
+                val profile = docProfile ?: ModelDocumentRequirements.profileFor(prod)
+                val checkedDocNames = profile.checklist
+                    .filter { it.key in checkedDocKeys }
+                    .map { it.titleEn }
+                val serialOverride = buildList {
+                    if (primaryDocId.isNotBlank()) add("${profile.primaryIdLabelEn.removeSuffix("*")}: ${primaryDocId.trim()}")
+                    if (secondaryDocId.isNotBlank() && profile.secondaryIdLabelEn != null) {
+                        add("${profile.secondaryIdLabelEn.removeSuffix("*")}: ${secondaryDocId.trim()}")
+                    }
+                    if (tertiaryDocId.isNotBlank() && profile.tertiaryIdLabelEn != null) {
+                        add("${profile.tertiaryIdLabelEn.removeSuffix("*")}: ${tertiaryDocId.trim()}")
+                    }
+                    if (checkedDocNames.isNotEmpty()) {
+                        add("Docs: ${checkedDocNames.joinToString(", ")}")
+                    }
+                    if (modelDocPhotoUri.isNotBlank()) {
+                        add("Doc Photo Attached")
+                    }
+                }.joinToString(" | ")
                 onSubmit(
                     InstallmentPlanInput(
                         customerId = selectedCustomer?.id,
@@ -985,13 +1015,13 @@ private fun NewInstallmentPlanForm(
                     )
                 )
             },
-            enabled = selectedProduct != null && isCustomerDataComplete && isMobileImeiValid,
+            enabled = selectedProduct != null && isCustomerDataComplete && isPrimaryDocIdValid && areCompulsoryDocsChecked,
             modifier = Modifier.fillMaxWidth().height(52.dp).testTag("confirm_installment_plan_btn")
         ) {
             Text(
                 when {
                     !isCustomerDataComplete -> s.fillCompulsoryCustomerBtn
-                    !isMobileImeiValid -> s.enterMobileImeiBtn
+                    !isPrimaryDocIdValid || !areCompulsoryDocsChecked -> s.checkModelDocsBtn
                     else -> s.confirmAndGenerateAgreement
                 }
             )

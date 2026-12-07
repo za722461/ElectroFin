@@ -8,6 +8,7 @@ import com.example.auth.authStateFlow
 import com.example.data.local.ContractStatus
 import com.example.data.local.ElectroPosDatabase
 import com.example.data.sync.SyncManager
+import com.example.util.FormatUtils
 import com.example.util.SecurityUtils
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -37,7 +38,6 @@ sealed interface PortalSession {
 data class AdminUiState(
     val hasAdminConfigured: Boolean = false,
     val adminEmail: String = "",
-    val isShopManagedDevice: Boolean = false,
     val shops: List<ShopAccountEntity> = emptyList(),
     val statsByShopId: Map<String, ShopLiveStats> = emptyMap(),
     val isSyncingCloud: Boolean = false
@@ -46,7 +46,6 @@ data class AdminUiState(
 class AdminViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as ElectroPosApp
     private val vaultDao = app.adminVault.adminVaultDao()
-    private val rootPrefs = app.preferences
 
     private val _portalSession = MutableStateFlow<PortalSession>(PortalSession.LoggedOut)
     val portalSession: StateFlow<PortalSession> = _portalSession.asStateFlow()
@@ -61,14 +60,12 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<AdminUiState> = combine(
         vaultDao.observeAdmin(),
         vaultDao.observeShops(),
-        rootPrefs.settingsFlow,
         _statsMap,
         _isSyncingCloud
-    ) { admin, shops, settings, stats, syncing ->
+    ) { admin, shops, stats, syncing ->
         AdminUiState(
             hasAdminConfigured = admin != null,
             adminEmail = admin?.adminEmail ?: "",
-            isShopManagedDevice = settings.isShopManagedDevice,
             shops = shops,
             statsByShopId = stats,
             isSyncingCloud = syncing
@@ -79,6 +76,13 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             vaultDao.observeShops().collect { shops ->
                 refreshAllShopStats(shops)
+                val activeSession = _portalSession.value
+                if (activeSession is PortalSession.ShopSession && !activeSession.isAdminImpersonating) {
+                    val refreshedShop = shops.firstOrNull { it.shopId == activeSession.shop.shopId }
+                    if (refreshedShop != null && refreshedShop != activeSession.shop) {
+                        _portalSession.value = activeSession.copy(shop = refreshedShop)
+                    }
+                }
             }
         }
         if (app.isFirebaseConfigured) {
@@ -136,6 +140,10 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    companion object {
+        const val AUTHORIZED_OWNER_EMAIL = "za722461@gmail.com"
+    }
+
     fun setupSuperAdmin(
         email: String,
         password: String,
@@ -143,8 +151,8 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         onError: (String) -> Unit
     ) {
         val cleanEmail = email.trim().lowercase()
-        if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-            onError("Enter a valid Admin Gmail / Email address.")
+        if (cleanEmail != AUTHORIZED_OWNER_EMAIL) {
+            onError("Admin setup is restricted to owner account ($AUTHORIZED_OWNER_EMAIL).")
             return
         }
         if (password.length < 6) {
@@ -248,30 +256,12 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 onError("This shop account has been suspended by Admin.")
                 return@launch
             }
-            _portalSession.value = PortalSession.ShopSession(shop = shop, isAdminImpersonating = false)
-        }
-    }
-
-    fun activateShopKey(
-        rawKey: String,
-        onSuccess: (ShopAccountEntity) -> Unit,
-        onError: (String) -> Unit
-    ) {
-        val decoded = ShopKeyCodec.decode(rawKey)
-        if (decoded == null) {
-            onError("Invalid or corrupted Shop Activation Key.")
-            return
-        }
-        viewModelScope.launch {
-            val existing = vaultDao.getShopById(decoded.shopId) ?: vaultDao.findShopByEmail(decoded.loginEmail)
-            val entityToSave = if (existing != null) {
-                decoded.copy(dbName = existing.dbName)
-            } else {
-                decoded
+            val subInfo = shop.evaluateSubscription()
+            if (subInfo.isExpired) {
+                onError("Your ${subInfo.plan.labelEn} package expired on ${FormatUtils.formatDate(subInfo.expiresAt)}. Contact Admin to renew.")
+                return@launch
             }
-            vaultDao.upsertShop(entityToSave)
-            rootPrefs.setShopManagedDevice(true)
-            onSuccess(entityToSave)
+            _portalSession.value = PortalSession.ShopSession(shop = shop, isAdminImpersonating = false)
         }
     }
 
@@ -284,6 +274,8 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         rawPassword: String,
         currencySymbol: String,
         notes: String,
+        subscriptionPlan: ShopSubscriptionPlan = ShopSubscriptionPlan.MONTHLY,
+        renewPackage: Boolean = false,
         onSuccess: (ShopAccountEntity, String?) -> Unit,
         onError: (String) -> Unit
     ) {
@@ -343,11 +335,23 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                     currencySymbol = currencySymbol.trim().ifBlank { "Rs." },
                     dbName = "electropos_shop_${newId.take(12)}.db",
                     isActive = true,
+                    subscriptionPlan = subscriptionPlan.name,
+                    planStartedAt = now,
+                    planExpiresAt = subscriptionPlan.calculateExpiryMillis(now),
                     notes = notes.trim(),
                     createdAt = now,
                     updatedAt = now
                 )
             } else {
+                val planChanged = editingShop.subscriptionPlan != subscriptionPlan.name
+                val needsInit = subscriptionPlan != ShopSubscriptionPlan.LIFETIME && editingShop.planExpiresAt <= 0L
+                val shouldResetDates = renewPackage || planChanged || needsInit
+                val startedAt = if (shouldResetDates) now else editingShop.planStartedAt
+                val expiresAt = when {
+                    subscriptionPlan == ShopSubscriptionPlan.LIFETIME -> 0L
+                    shouldResetDates -> subscriptionPlan.calculateExpiryMillis(now)
+                    else -> editingShop.planExpiresAt
+                }
                 editingShop.copy(
                     shopName = cleanName,
                     ownerName = cleanOwner,
@@ -356,6 +360,9 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                     passwordSalt = salt,
                     passwordHash = hash,
                     currencySymbol = currencySymbol.trim().ifBlank { "Rs." },
+                    subscriptionPlan = subscriptionPlan.name,
+                    planStartedAt = startedAt,
+                    planExpiresAt = expiresAt,
                     notes = notes.trim(),
                     updatedAt = now
                 )
@@ -377,7 +384,28 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             if (!uid.isNullOrBlank() && fs != null) {
                 launch { SyncManager.syncSingleShopToFirestore(fs, uid, shop) }
             }
+            _adminMessages.tryEmit("Saved ${shop.shopName} (${subscriptionPlan.labelEn})")
             onSuccess(shop, cleanPass.ifBlank { null })
+        }
+    }
+
+    fun renewShopPackage(shop: ShopAccountEntity, plan: ShopSubscriptionPlan = ShopSubscriptionPlan.fromRaw(shop.subscriptionPlan)) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val updated = shop.copy(
+                subscriptionPlan = plan.name,
+                planStartedAt = now,
+                planExpiresAt = plan.calculateExpiryMillis(now),
+                isActive = true,
+                updatedAt = now
+            )
+            vaultDao.updateShop(updated)
+            val uid = currentCloudUid()
+            val fs = app.firestore
+            if (!uid.isNullOrBlank() && fs != null) {
+                launch { SyncManager.syncSingleShopToFirestore(fs, uid, updated) }
+            }
+            _adminMessages.tryEmit("Renewed ${updated.shopName} (${plan.labelEn}).")
         }
     }
 
@@ -608,6 +636,50 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 refreshAllShopStats()
                 _adminMessages.tryEmit("Restored ${cloudShops.size} shops and $restoredRecords records from Cloud.")
+            } finally {
+                _isSyncingCloud.value = false
+            }
+        }
+    }
+
+    fun restoreAdminFromCloudAccount(
+        uid: String,
+        googleEmail: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val cleanGoogle = googleEmail.trim().lowercase()
+        if (cleanGoogle != AUTHORIZED_OWNER_EMAIL) {
+            onError("Access denied: Google account must be $AUTHORIZED_OWNER_EMAIL.")
+            return
+        }
+        val fs = app.firestore
+        if (fs == null || uid.isBlank()) {
+            onError("Cloud Firestore is unavailable on this build.")
+            return
+        }
+        viewModelScope.launch {
+            _isSyncingCloud.value = true
+            try {
+                val cloudAdmin = SyncManager.pullAdminProfileFromFirestore(fs, uid).getOrElse { err ->
+                    onError("Failed to read Cloud Admin profile: ${err.localizedMessage}")
+                    return@launch
+                }
+                if (cloudAdmin == null) {
+                    onError("No Admin profile saved in Cloud yet for $AUTHORIZED_OWNER_EMAIL. Create your local password above first, then link Cloud Backup.")
+                    return@launch
+                }
+                vaultDao.upsertAdmin(cloudAdmin)
+                val cloudShops = SyncManager.pullShopRegistryFromFirestore(fs, uid).getOrElse { emptyList() }
+                mergeCloudShopsIntoLocal(cloudShops)
+                for (cloudShop in cloudShops) {
+                    val activeShop = vaultDao.getShopById(cloudShop.shopId) ?: cloudShop
+                    val db = ElectroPosDatabase.forShop(app, activeShop.dbName)
+                    app.syncManagerForShop(db, activeShop).pullFromCloudFirestore(uid)
+                }
+                refreshAllShopStats()
+                _portalSession.value = PortalSession.SuperAdmin(cloudAdmin.adminEmail)
+                onSuccess()
             } finally {
                 _isSyncingCloud.value = false
             }

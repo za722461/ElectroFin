@@ -93,7 +93,7 @@ fun AiAssistantScreen(
                         aiViewModel.analyzePrompt(p, state, metrics, isFirebaseConfigured = isFirebaseConfigured)
                     },
                     enabled = !isBusy,
-                    leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    leadingIcon = { Icon(Icons.Filled.Analytics, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     label = { Text(s.aiQuickInsights) },
                     modifier = Modifier.height(48.dp).testTag("ai_quick_insights_chip")
                 )
@@ -155,7 +155,7 @@ fun AiAssistantScreen(
             if (messages.isEmpty() && uiState is AiUiState.Idle) {
                 item {
                     EmptyStateBanner(
-                        icon = Icons.Filled.AutoAwesome,
+                        icon = Icons.Filled.SupportAgent,
                         title = s.aiAssistantEmptyTitle,
                         description = s.aiAssistantEmptyDesc
                     )

@@ -473,6 +473,18 @@ fun PosSaleScreen(
 
         val mobileItems = remember(cart) { cart.filter { it.product.category == ProductCategory.MOBILE_PHONES } }
         val bikeItems = remember(cart) { cart.filter { it.product.category == ProductCategory.MOTORCYCLES } }
+        val applianceItems = remember(cart) {
+            cart.filter {
+                it.product.category in setOf(
+                    ProductCategory.SOLAR_SYSTEMS,
+                    ProductCategory.AIR_CONDITIONERS,
+                    ProductCategory.REFRIGERATORS,
+                    ProductCategory.DEEP_FREEZERS,
+                    ProductCategory.COMPUTERS_LAPTOPS,
+                    ProductCategory.LED_TVS
+                )
+            }
+        }
 
         val mobileImeis = remember(cart) {
             mutableStateMapOf<Long, String>().apply {
@@ -486,6 +498,12 @@ fun PosSaleScreen(
         }
         val bikeChassis = remember(cart) { mutableStateMapOf<Long, String>() }
         val bikeRegs = remember(cart) { mutableStateMapOf<Long, String>() }
+        val applianceSerials = remember(cart) {
+            mutableStateMapOf<Long, String>().apply {
+                applianceItems.forEach { put(it.product.id, it.product.serialOrImei) }
+            }
+        }
+        val applianceWarrantyNos = remember(cart) { mutableStateMapOf<Long, String>() }
         var bikeDocChecklist by remember { mutableStateOf(setOf("Original Invoice / File")) }
         var bikeDocPhotoUri by remember { mutableStateOf("") }
         val bikeDocPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -645,6 +663,42 @@ fun PosSaleScreen(
                         }
                     }
 
+                    if (applianceItems.isNotEmpty()) {
+                        val isUrdu = s.language == com.example.data.preferences.AppLanguage.URDU
+                        HorizontalDivider()
+                        Text(
+                            s.modelDocsRequiredLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        applianceItems.forEach { item ->
+                            val profile = remember(item.product) { ModelDocumentRequirements.profileFor(item.product) }
+                            val primaryLabel = if (isUrdu) profile.primaryIdLabelUr else profile.primaryIdLabelEn
+                            val secondaryLabel = if (isUrdu) profile.secondaryIdLabelUr else profile.secondaryIdLabelEn
+                            Text(
+                                "${item.product.name} (${if (isUrdu) profile.badgeUr else profile.badgeEn})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            OutlinedTextField(
+                                value = applianceSerials[item.product.id].orEmpty(),
+                                onValueChange = { applianceSerials[item.product.id] = it },
+                                label = { Text(primaryLabel.replace("*", "")) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (!secondaryLabel.isNullOrBlank()) {
+                                OutlinedTextField(
+                                    value = applianceWarrantyNos[item.product.id].orEmpty(),
+                                    onValueChange = { applianceWarrantyNos[item.product.id] = it },
+                                    label = { Text(secondaryLabel) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+
                     HorizontalDivider()
                     Text(
                         s.extraCustomerPaymentOpt,
@@ -716,6 +770,13 @@ fun PosSaleScreen(
                                 bikeChassis[item.product.id]?.trim()?.takeIf { it.isNotBlank() }?.let { add("Chs: $it") }
                                 bikeRegs[item.product.id]?.trim()?.takeIf { it.isNotBlank() }?.let { add("Reg: $it") }
                                 if (bikeDocChecklist.isNotEmpty()) add("Docs: ${bikeDocChecklist.joinToString(", ")}")
+                            }
+                            if (parts.isNotEmpty()) serialOverrides[item.product.id] = parts.joinToString(" | ")
+                        }
+                        applianceItems.forEach { item ->
+                            val parts = buildList {
+                                applianceSerials[item.product.id]?.trim()?.takeIf { it.isNotBlank() }?.let { add("Serial: $it") }
+                                applianceWarrantyNos[item.product.id]?.trim()?.takeIf { it.isNotBlank() }?.let { add("Warranty/Ref: $it") }
                             }
                             if (parts.isNotEmpty()) serialOverrides[item.product.id] = parts.joinToString(" | ")
                         }
