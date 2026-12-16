@@ -117,14 +117,27 @@ class MainActivity : ComponentActivity() {
                                     rootScope.launch { app.preferences.setLanguage(lang) }
                                 },
                                 isFirebaseConfigured = firebaseConfigured,
-                                onLogin = { email, password, onError ->
-                                    adminViewModel.loginWithEmailPassword(email, password, onError)
+                                onLogin = { email, password, onError, onRequireDev ->
+                                    adminViewModel.loginWithEmailPassword(
+                                        email = email,
+                                        password = password,
+                                        onError = onError,
+                                        onRequireDeveloperVerification = onRequireDev
+                                    )
                                 },
                                 onSetupAdmin = { email, password, confirm, onError ->
                                     adminViewModel.setupSuperAdmin(email, password, confirm, onError)
                                 },
-                                onRestoreAdminFromCloud = { cloudUid, gEmail, onOk, onErr ->
-                                    adminViewModel.restoreAdminFromCloudAccount(cloudUid, gEmail, onOk, onErr)
+                                onVerifyDeveloperAdmin = { cloudUid, gEmail, newPass, confirmPass, onNeedPass, onOk, onErr ->
+                                    adminViewModel.verifyAndOpenDeveloperAdmin(
+                                        uid = cloudUid,
+                                        googleEmail = gEmail,
+                                        newPassword = newPass,
+                                        confirmPassword = confirmPass,
+                                        onNeedPasswordSetup = onNeedPass,
+                                        onSuccess = onOk,
+                                        onError = onErr
+                                    )
                                 }
                             )
                         }
@@ -190,6 +203,9 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(shop.shopId, isAdminImpersonating) {
                                 viewModel.unlockDefaultOwnerIfNeeded()
                             }
+                            LaunchedEffect(uid, googleEmail) {
+                                viewModel.updateCloudSession(uid, googleEmail)
+                            }
 
                             val state by viewModel.uiState.collectAsStateWithLifecycle()
                             val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
@@ -221,7 +237,12 @@ class MainActivity : ComponentActivity() {
 
                             ElectroPosTheme(themeMode = state.settings.themeMode) {
                                 val activeUser = state.activeUser
-                                if (!isAdminImpersonating && subInfo.isExpired) {
+                                if (!isAdminImpersonating && !shop.isActive) {
+                                    ShopSuspendedLockScreen(
+                                        shop = shop,
+                                        onSignOut = { adminViewModel.logoutToLoginScreen() }
+                                    )
+                                } else if (!isAdminImpersonating && subInfo.isExpired) {
                                     PackageExpiredLockScreen(
                                         shop = shop,
                                         subInfo = subInfo,
@@ -530,15 +551,34 @@ private fun MainAppShell(
                 },
                 bottomBar = {
                     if (!useRail) {
-                        NavigationBar {
-                            primaryTabs.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = currentRoute == tab.route,
-                                    onClick = { navigateTo(tab.route) },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) },
-                                    modifier = Modifier.testTag("nav_${tab.route}")
-                                )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 0.dp
+                            ) {
+                                primaryTabs.forEach { tab ->
+                                    NavigationBarItem(
+                                        selected = currentRoute == tab.route,
+                                        onClick = { navigateTo(tab.route) },
+                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        label = {
+                                            Text(
+                                                text = tab.label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
+                                        modifier = Modifier.testTag("nav_${tab.route}")
+                                    )
+                                }
                             }
                         }
                     }
@@ -734,7 +774,8 @@ private fun MainAppShell(
                             onImportBackup = { uri -> viewModel.importBackup(navController.context, uri) },
                             shopLoginEmail = shop.loginEmail,
                             isAdminImpersonating = isAdminImpersonating,
-                            hasGoogleCloudSession = state.firebaseUid.isNotBlank()
+                            hasGoogleCloudSession = state.firebaseUid.isNotBlank(),
+                            isFirebaseConfigured = isFirebaseConfigured
                         )
                     }
                     composable(AppRoutes.AI_ASSISTANT) {
@@ -881,6 +922,71 @@ private fun PackageExpiredLockScreen(
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("expired_sign_out_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.signOutShopAccount)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShopSuspendedLockScreen(
+    shop: ShopAccountEntity,
+    onSignOut: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            ElevatedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .testTag("shop_suspended_lock_card"),
+                shape = MaterialTheme.shapes.large
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Block,
+                        contentDescription = s.shopSuspendedTitle,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Text(
+                        text = s.shopSuspendedTitle,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        text = shop.shopName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = s.shopSuspendedDesc,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = onSignOut,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("suspended_sign_out_btn")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                         Spacer(Modifier.width(8.dp))

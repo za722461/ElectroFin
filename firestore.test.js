@@ -506,4 +506,80 @@ test("Shopkeeper purchases, supplier_payments, and returns_warranty under shops/
   );
 });
 
+test("Global shop_directory: developer (verified za722461@gmail.com) manages shops; any device can get exact lookupId; non-developers & spoofed tokens fail", async () => {
+  const DEV_UID = "dev_owner_001";
+  const LOOKUP_ID = "a".repeat(64);
+  const created = new Date(Date.now() - 5000);
+
+  const devDb = testEnv
+    .authenticatedContext(DEV_UID, { email: "za722461@gmail.com", email_verified: true })
+    .firestore();
+  const spoofedDevDb = testEnv
+    .authenticatedContext("spoof_uid", { email: "za722461@gmail.com", email_verified: false })
+    .firestore();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@gmail.com", email_verified: true })
+    .firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  const payload = {
+    adminUid: DEV_UID,
+    lookupId: LOOKUP_ID,
+    shopId: "shop-global-1",
+    shopName: "Karachi Electronics",
+    ownerName: "Kamran",
+    passwordSalt: "salt1234abcd5678",
+    passwordHash: "v2$0123456789abcdef0123456789abcdef",
+    currencySymbol: "Rs.",
+    dbName: "electropos_shop_shop-global-1.db",
+    active: true,
+    subscriptionPlan: "TWELVE_MONTHS",
+    planStartedAt: Date.now() - 1000,
+    planExpiresAt: Date.now() + 31536000000,
+    clientUpdatedAt: Date.now() - 1000,
+    createdAt: created,
+    updatedAt: created,
+  };
+
+  // Non-developer, unverified spoofed admin, and unauthenticated creates must fail
+  await assertFails(spoofedDevDb.collection("shop_directory").doc(LOOKUP_ID).set({ ...payload, adminUid: "spoof_uid" }));
+  await assertFails(aliceDb.collection("shop_directory").doc(LOOKUP_ID).set({ ...payload, adminUid: ALICE_UID }));
+  await assertFails(unauthDb.collection("shop_directory").doc(LOOKUP_ID).set(payload));
+
+  // Invalid lookupId format fails
+  await assertFails(devDb.collection("shop_directory").doc("not-a-64-hex-id").set({ ...payload, lookupId: "not-a-64-hex-id" }));
+
+  // Verified developer creates valid shop_directory entry
+  await assertSucceeds(devDb.collection("shop_directory").doc(LOOKUP_ID).set(payload));
+
+  // Exact-key get works on any shopkeeper device (unauthenticated or signed in), while collection list is strictly blocked for non-developers
+  await assertSucceeds(unauthDb.collection("shop_directory").doc(LOOKUP_ID).get());
+  await assertSucceeds(aliceDb.collection("shop_directory").doc(LOOKUP_ID).get());
+  await assertFails(unauthDb.collection("shop_directory").get());
+  await assertFails(aliceDb.collection("shop_directory").get());
+  await assertSucceeds(devDb.collection("shop_directory").get());
+
+  // Non-developers and spoofed admin cannot tamper with or delete shop status/package
+  await assertFails(aliceDb.collection("shop_directory").doc(LOOKUP_ID).update({ active: true, subscriptionPlan: "LIFETIME", updatedAt: new Date(Date.now() - 200) }));
+  await assertFails(spoofedDevDb.collection("shop_directory").doc(LOOKUP_ID).update({ active: false, updatedAt: new Date(Date.now() - 200) }));
+  await assertFails(aliceDb.collection("shop_directory").doc(LOOKUP_ID).delete());
+
+  // Verified developer updates package & suspends/reactivates shop, and cannot add ghost fields or mutate createdAt
+  await assertSucceeds(
+    devDb.collection("shop_directory").doc(LOOKUP_ID).update({
+      active: false,
+      subscriptionPlan: "SIX_MONTHS",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(
+    devDb.collection("shop_directory").doc(LOOKUP_ID).update({
+      createdAt: new Date(Date.now() - 100),
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertSucceeds(devDb.collection("shop_directory").doc(LOOKUP_ID).delete());
+});
+
+
 

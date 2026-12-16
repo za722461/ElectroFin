@@ -20,6 +20,7 @@ import com.example.data.preferences.BusinessSettings
 import com.example.export.PdfAndCsvExporter
 import com.example.ui.PosMainState
 import com.example.ui.components.EmptyStateBanner
+import com.example.ui.components.PosSurfaceCard
 import com.example.ui.components.SyncBadge
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.LocalAppStrings
@@ -53,7 +54,7 @@ fun ExpensesScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text(s.totalRecordedExpenses, style = MaterialTheme.typography.labelMedium)
@@ -73,7 +74,7 @@ fun ExpensesScreen(
                 }
             }
             items(expenses, key = { it.id }) { exp ->
-                ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -158,7 +159,7 @@ fun CashbookScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                ElevatedCard(shape = MaterialTheme.shapes.large) {
+                PosSurfaceCard(shape = MaterialTheme.shapes.large) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(s.cashbookSummary, style = MaterialTheme.typography.titleMedium)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -185,7 +186,7 @@ fun CashbookScreen(
 
             items(entries, key = { it.id }) { e ->
                 val isIn = e.type == CashbookType.CASH_IN
-                ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("${s.cashbookCategoryLabel(e.category)} (${s.paymentMethodLabel(e.paymentMethod)})", fontWeight = FontWeight.SemiBold)
@@ -354,7 +355,7 @@ fun ReportsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(s.reportTitle(selectedReport), style = MaterialTheme.typography.titleMedium)
                         Text(reportData.summaryLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
@@ -362,7 +363,7 @@ fun ReportsScreen(
                 }
             }
             items(reportData.rows) { row ->
-                ElevatedCard(shape = MaterialTheme.shapes.small) {
+                PosSurfaceCard(shape = MaterialTheme.shapes.small) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         row.forEachIndexed { idx, value ->
                             val header = reportData.headers.getOrElse(idx) { "" }

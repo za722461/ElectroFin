@@ -76,6 +76,13 @@ object SecurityUtils {
         return bytes.joinToString("") { "%02x".format(it) }.take(length)
     }
 
+    fun shopLookupId(loginEmail: String): String {
+        val normalized = loginEmail.trim().lowercase()
+        val digest = MessageDigest.getInstance("SHA-256")
+        val bytes = digest.digest("electropos_shop_v1:$normalized".toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
     private fun constantTimeEquals(a: String, b: String): Boolean {
         if (a.length != b.length) return false
         var diff = 0

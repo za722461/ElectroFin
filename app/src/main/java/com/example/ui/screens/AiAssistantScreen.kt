@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -104,7 +105,7 @@ fun AiAssistantScreen(
                         val p = if (state.settings.language == AppLanguage.URDU) {
                             "تاخیر شدہ اقساط والے کسٹمرز کے لیے واٹس ایپ پر بھیجنے کے لیے 2 مہذب اور پیشہ ورانہ یاددہانی پیغامات لکھیں۔"
                         } else {
-                            "Draft 2 polite, professional WhatsApp installment payment reminder templates based on our active accounts."
+                            "Write 2 polite, professional WhatsApp installment payment reminder messages based on our active overdue accounts."
                         }
                         aiViewModel.analyzePrompt(p, state, metrics, isFirebaseConfigured = isFirebaseConfigured)
                     },
@@ -155,7 +156,7 @@ fun AiAssistantScreen(
             if (messages.isEmpty() && uiState is AiUiState.Idle) {
                 item {
                     EmptyStateBanner(
-                        icon = Icons.Filled.SupportAgent,
+                        icon = Icons.Filled.Calculate,
                         title = s.aiAssistantEmptyTitle,
                         description = s.aiAssistantEmptyDesc
                     )
@@ -169,7 +170,8 @@ fun AiAssistantScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (msg.isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (msg.isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        border = if (msg.isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.widthIn(max = 520.dp)
                     ) {
                         Column(
@@ -230,7 +232,8 @@ fun AiAssistantScreen(
                     item {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.widthIn(max = 520.dp)
                         ) {
                             Text(
@@ -269,9 +272,12 @@ fun AiAssistantScreen(
 
         // Composer Bar
         Surface(
-            tonalElevation = 3.dp,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
+            Column {
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
             Column(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -327,6 +333,7 @@ fun AiAssistantScreen(
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = s.aiSend)
                     }
                 }
+            }
             }
         }
     }

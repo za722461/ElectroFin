@@ -26,6 +26,7 @@ import com.example.data.local.*
 import com.example.data.preferences.AppLanguage
 import com.example.data.repository.InstallmentPlanInput
 import com.example.ui.components.EmptyStateBanner
+import com.example.ui.components.PosSurfaceCard
 import com.example.ui.components.SyncBadge
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.*
@@ -180,7 +181,7 @@ private fun InstallmentCollectionDesk(
             val unpaidCount = contractSchedules.count { it.status != ScheduleStatus.PAID }
             val isExpanded = expandedContractId == contract.id
 
-            ElevatedCard(shape = MaterialTheme.shapes.medium) {
+            PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -197,7 +198,7 @@ private fun InstallmentCollectionDesk(
                             color = if (contract.currentOutstanding > 0) MaterialTheme.colorScheme.primary else ProfitGreen
                         )
                         Text(
-                            "$paidCount / ${paidCount + unpaidCount}" + if (overdueCount > 0) " • ! $overdueCount" else "",
+                            "$paidCount / ${paidCount + unpaidCount}" + if (overdueCount > 0) " • $overdueCount ${str.overdueOnly}" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (overdueCount > 0) LossRed else MaterialTheme.colorScheme.onSurfaceVariant
                         )

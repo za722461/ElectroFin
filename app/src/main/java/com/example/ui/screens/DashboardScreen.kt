@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,10 +16,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.admin.ShopSubscriptionInfo
 import com.example.admin.SubscriptionAlertState
@@ -27,6 +33,7 @@ import com.example.ui.DashboardPeriod
 import com.example.ui.components.CashVsInstallmentRingChart
 import com.example.ui.components.EmptyStateBanner
 import com.example.ui.components.KpiStatCard
+import com.example.ui.components.PosSurfaceCard
 import com.example.ui.components.SalesVsExpenseCanvasChart
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.*
@@ -56,16 +63,28 @@ fun DashboardScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
-                tonalElevation = 2.dp
+                shadowElevation = 2.dp
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF0F2537), Color(0xFF1A365D))
+                                listOf(MidnightSlate, MidnightSlateDeep)
                             )
                         )
+                        .drawBehind {
+                            drawCircle(
+                                color = IndigoPrimary.copy(alpha = 0.22f),
+                                radius = size.height * 0.85f,
+                                center = Offset(size.width * 0.92f, size.height * 0.12f)
+                            )
+                            drawCircle(
+                                color = SkyBlueAccent.copy(alpha = 0.12f),
+                                radius = size.height * 0.55f,
+                                center = Offset(size.width * 0.12f, size.height * 0.95f)
+                            )
+                        }
                         .padding(18.dp)
                 ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -92,7 +111,7 @@ fun DashboardScreen(
                             onClick = { onNavigateRoute("pos") },
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = Color.White,
-                                contentColor = CobaltPrimary
+                                contentColor = IndigoPrimary
                             ),
                             modifier = Modifier.testTag("quick_new_sale_btn")
                         ) {
@@ -121,7 +140,7 @@ fun DashboardScreen(
                             Text(
                                 FormatUtils.formatCurrency(metrics.todayCashSales, currencySymbol),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
-                                color = TealBright
+                                color = SkyBlueBright
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -129,7 +148,7 @@ fun DashboardScreen(
                             Text(
                                 FormatUtils.formatCurrency(metrics.todayInstallmentSales, currencySymbol),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
-                                color = AmberBright
+                                color = AmberAccent
                             )
                         }
                     }
@@ -204,19 +223,44 @@ fun DashboardScreen(
             }
         }
 
-        // Period Filter Chips (Daily / Weekly / Monthly / Yearly)
+        // Segmented Period Selector (Daily / Weekly / Monthly / Yearly)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                DashboardPeriod.entries.forEach { item ->
-                    FilterChip(
-                        selected = period == item,
-                        onClick = { onSelectPeriod(item) },
-                        label = { Text(s.periodLabel(item)) },
-                        modifier = Modifier.weight(1f).testTag("period_${item.name.lowercase()}")
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    DashboardPeriod.entries.forEach { item ->
+                        val isSelected = period == item
+                        Surface(
+                            onClick = { onSelectPeriod(item) },
+                            shape = MaterialTheme.shapes.small,
+                            color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                            shadowElevation = if (isSelected) 1.dp else 0.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp)
+                                .testTag("period_${item.name.lowercase()}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)) {
+                                Text(
+                                    text = s.periodLabel(item),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -227,9 +271,9 @@ fun DashboardScreen(
                 KpiStatCard(
                     title = s.totalProducts,
                     value = "${metrics.totalProducts}",
-                    subtitle = "${metrics.lowStockCount} !",
+                    subtitle = "${metrics.lowStockCount} ${s.lowStockSuffix}",
                     icon = Icons.Filled.Devices,
-                    accentColor = CobaltPrimary,
+                    accentColor = IndigoPrimary,
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigateRoute("products") }
                 )
@@ -238,7 +282,7 @@ fun DashboardScreen(
                     value = "${metrics.totalStockQty}",
                     subtitle = s.unitsOnHand,
                     icon = Icons.Filled.Inventory,
-                    accentColor = TealSecondary,
+                    accentColor = SkyBlueAccent,
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigateRoute("inventory") }
                 )
@@ -274,7 +318,7 @@ fun DashboardScreen(
                         title = "${s.periodLabel(period)} ${s.purchasesWord}",
                         value = FormatUtils.formatCurrency(metrics.periodPurchases, currencySymbol),
                         icon = Icons.Filled.LocalShipping,
-                        accentColor = CobaltBright,
+                        accentColor = SkyBlueAccent,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigateRoute("purchases") }
                     )
@@ -282,7 +326,7 @@ fun DashboardScreen(
                         title = "${s.periodLabel(period)} ${s.expensesWord}",
                         value = FormatUtils.formatCurrency(metrics.periodExpenses, currencySymbol),
                         icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                        accentColor = AmberTertiary,
+                        accentColor = AmberAccent,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigateRoute("expenses") }
                     )
@@ -297,7 +341,7 @@ fun DashboardScreen(
                     value = FormatUtils.formatCurrency(metrics.totalCustomerReceivables, currencySymbol),
                     subtitle = s.receivablesSubtitle,
                     icon = Icons.Filled.People,
-                    accentColor = CobaltPrimary,
+                    accentColor = IndigoPrimary,
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigateRoute("customers") }
                 )
@@ -306,7 +350,7 @@ fun DashboardScreen(
                     value = FormatUtils.formatCurrency(metrics.totalSupplierPayables, currencySymbol),
                     subtitle = s.payablesSubtitle,
                     icon = Icons.Filled.Store,
-                    accentColor = AmberTertiary,
+                    accentColor = AmberAccent,
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigateRoute("suppliers") }
                 )
@@ -320,7 +364,7 @@ fun DashboardScreen(
                     value = "${metrics.pendingInstallmentsCount}",
                     subtitle = FormatUtils.formatCurrency(metrics.pendingInstallmentsAmount, currencySymbol),
                     icon = Icons.Filled.Schedule,
-                    accentColor = TealSecondary,
+                    accentColor = SkyBlueAccent,
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigateRoute("installments") }
                 )
@@ -338,13 +382,13 @@ fun DashboardScreen(
 
         // Charts Card
         item {
-            ElevatedCard(shape = MaterialTheme.shapes.large) {
+            PosSurfaceCard(shape = MaterialTheme.shapes.large) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     SalesVsExpenseCanvasChart(
                         bars = metrics.chartBars,
                         currencySymbol = currencySymbol
                     )
-                    HorizontalDivider()
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     CashVsInstallmentRingChart(
                         cashSales = metrics.todayCashSales,
                         installmentSales = metrics.todayInstallmentSales,
@@ -356,40 +400,91 @@ fun DashboardScreen(
 
         // Quick Module Shortcuts
         item {
-            Text(s.quickBusinessActions, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
+            Text(
+                text = s.quickBusinessActions,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = { onNavigateRoute("ai_assistant") },
-                        modifier = Modifier.weight(1f).testTag("dashboard_ai_btn")
-                    ) {
-                        Icon(Icons.Filled.SupportAgent, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(s.aiAssistantBtn)
-                    }
-                    OutlinedButton(
+                    QuickActionTile(
+                        title = s.collectEmi,
+                        icon = Icons.Filled.CalendarMonth,
+                        accent = IndigoPrimary,
                         onClick = { onNavigateRoute("installments") },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(s.collectEmi)
-                    }
+                        modifier = Modifier.weight(1f).testTag("dashboard_collect_emi_btn")
+                    )
+                    QuickActionTile(
+                        title = s.titleCashbook,
+                        icon = Icons.Filled.AccountBalanceWallet,
+                        accent = SkyBlueAccent,
+                        onClick = { onNavigateRoute("cashbook") },
+                        modifier = Modifier.weight(1f).testTag("dashboard_cashbook_btn")
+                    )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    QuickActionTile(
+                        title = s.addExpense,
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                        accent = AmberAccent,
                         onClick = { onNavigateRoute("expenses") },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(s.addExpense)
-                    }
-                    OutlinedButton(
+                        modifier = Modifier.weight(1f).testTag("dashboard_expense_btn")
+                    )
+                    QuickActionTile(
+                        title = s.pnlReport,
+                        icon = Icons.Filled.Assessment,
+                        accent = ProfitGreen,
                         onClick = { onNavigateRoute("reports") },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(s.pnlReport)
-                    }
+                        modifier = Modifier.weight(1f).testTag("dashboard_reports_btn")
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionTile(
+    title: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    PosSurfaceCard(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

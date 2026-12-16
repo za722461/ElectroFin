@@ -95,11 +95,12 @@ class ElectroPosViewModel(
     private val prefs: AppPreferences,
     private val connectivity: ConnectivityObserver,
     private val syncManager: SyncManager,
-    private val firebaseUid: String = "",
-    private val googleEmail: String = "",
+    initialFirebaseUid: String = "",
+    initialGoogleEmail: String = "",
     private val autoUnlockOwner: Boolean = true
 ) : ViewModel() {
 
+    private val _cloudSession = MutableStateFlow(initialFirebaseUid to initialGoogleEmail)
     private val _cart = MutableStateFlow<List<CartItem>>(emptyList())
     private val _dashboardPeriod = MutableStateFlow(DashboardPeriod.MONTHLY)
     private val _syncMessage = MutableStateFlow("")
@@ -161,16 +162,16 @@ class ElectroPosViewModel(
         catalogStreams,
         salesStreams,
         financeStreams,
-        combine(repo.syncHistory, _cart, _dashboardPeriod) { history, cart, period ->
-            Triple(history, cart, period)
+        combine(repo.syncHistory, _cart, _dashboardPeriod, _cloudSession) { history, cart, period, cloud ->
+            UiTuple(history, cart, period, cloud.first, cloud.second)
         }
     ) { core, catalog, salesInfo, finance, ui ->
         val activeUser = core.users.firstOrNull { it.id == core.settings.activeUserId && it.isActive }
         PosMainState(
             settings = core.settings,
             isOnline = core.online,
-            firebaseUid = firebaseUid,
-            googleEmail = googleEmail,
+            firebaseUid = ui.uid,
+            googleEmail = ui.email,
             pendingSyncCount = core.pending,
             lastSyncMessage = core.syncMsg,
             activeUser = activeUser,
@@ -190,9 +191,9 @@ class ElectroPosViewModel(
             cashbook = finance.cashbook,
             returnsWarranty = finance.returns,
             auditLogs = finance.logs,
-            syncHistory = ui.first,
-            cart = ui.second,
-            dashboardPeriod = ui.third
+            syncHistory = ui.history,
+            cart = ui.cart,
+            dashboardPeriod = ui.period
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PosMainState())
 
@@ -210,19 +211,29 @@ class ElectroPosViewModel(
                     }
                 }
             }
+            val uid = _cloudSession.value.first
             val localEmpty = db.productDao().getAllOnce().isEmpty() && db.saleDao().getAllSalesOnce().isEmpty()
-            if (localEmpty && firebaseUid.isNotBlank() && connectivity.isOnline.value) {
-                syncManager.pullFromCloudFirestore(firebaseUid)
+            if (localEmpty && uid.isNotBlank() && connectivity.isOnline.value) {
+                syncManager.pullFromCloudFirestore(uid)
             }
             refreshPendingSyncCount(autoSync = true)
         }
         viewModelScope.launch {
             connectivity.isOnline.collect { online ->
                 val settings = uiState.value.settings
-                if (online && settings.autoSyncEnabled && (firebaseUid.isNotBlank() || settings.syncServerUrl.isNotBlank())) {
+                val uid = _cloudSession.value.first
+                if (online && settings.autoSyncEnabled && (uid.isNotBlank() || settings.syncServerUrl.isNotBlank())) {
                     triggerSync(silent = true)
                 }
             }
+        }
+    }
+
+    fun updateCloudSession(uid: String, email: String) {
+        val prevUid = _cloudSession.value.first
+        _cloudSession.value = uid to email
+        if (uid.isNotBlank() && uid != prevUid) {
+            refreshPendingSyncCount(autoSync = true)
         }
     }
 
@@ -230,11 +241,12 @@ class ElectroPosViewModel(
         viewModelScope.launch {
             _pendingCount.value = syncManager.countPendingItems()
             val settings = uiState.value.settings
+            val uid = _cloudSession.value.first
             if (autoSync &&
                 _pendingCount.value > 0 &&
                 uiState.value.isOnline &&
                 settings.autoSyncEnabled &&
-                (firebaseUid.isNotBlank() || settings.syncServerUrl.isNotBlank())
+                (uid.isNotBlank() || settings.syncServerUrl.isNotBlank())
             ) {
                 triggerSync(silent = true)
             }
@@ -658,12 +670,13 @@ class ElectroPosViewModel(
     }
 
     fun pullFromCloud() {
-        if (firebaseUid.isBlank()) {
+        val uid = _cloudSession.value.first
+        if (uid.isBlank()) {
             emitMessage("Sign in with Google to restore cloud data.")
             return
         }
         viewModelScope.launch {
-            syncManager.pullFromCloudFirestore(firebaseUid)
+            syncManager.pullFromCloudFirestore(uid)
                 .onSuccess { restored ->
                     refreshPendingSyncCount()
                     val msg = if (restored > 0) {
@@ -811,6 +824,14 @@ class ElectroPosViewModel(
         val logs: List<AuditLogEntity>
     )
 
+    private data class UiTuple(
+        val history: List<SyncHistoryEntity>,
+        val cart: List<CartItem>,
+        val period: DashboardPeriod,
+        val uid: String,
+        val email: String
+    )
+
     class Factory(
         private val app: com.example.ElectroPosApp,
         private val shop: com.example.admin.ShopAccountEntity? = null,
@@ -830,8 +851,8 @@ class ElectroPosViewModel(
                 prefs = targetPrefs,
                 connectivity = app.connectivityObserver,
                 syncManager = targetSync,
-                firebaseUid = firebaseUid,
-                googleEmail = googleEmail,
+                initialFirebaseUid = firebaseUid,
+                initialGoogleEmail = googleEmail,
                 autoUnlockOwner = autoUnlockOwner
             ) as T
         }

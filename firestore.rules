@@ -17,8 +17,18 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isDeveloperAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'za722461@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShopLookupId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
     }
 
     function incoming() {
@@ -245,6 +255,48 @@ service cloud.firestore {
              (!('repairNotes' in data) || (data.repairNotes is string && data.repairNotes.size() <= 1000)) &&
              (!('handledBy' in data) || (data.handledBy is string && data.handledBy.size() <= 200)) &&
              (!('clientCreatedAt' in data) || data.clientCreatedAt is int);
+    }
+
+    function isValidShopDirectoryEntry(data) {
+      return data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+             isValidShopLookupId(data.lookupId) &&
+             isValidId(data.shopId) &&
+             data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 200 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 200 &&
+             data.passwordSalt is string && data.passwordSalt.size() >= 8 && data.passwordSalt.size() <= 128 &&
+             data.passwordHash is string && data.passwordHash.size() >= 16 && data.passwordHash.size() <= 256 &&
+             data.active is bool &&
+             (!('currencySymbol' in data) || (data.currencySymbol is string && data.currencySymbol.size() <= 16)) &&
+             (!('dbName' in data) || (data.dbName is string && data.dbName.size() <= 128)) &&
+             (!('subscriptionPlan' in data) || (data.subscriptionPlan is string && data.subscriptionPlan in ['MONTHLY', 'SIX_MONTHS', 'TWELVE_MONTHS', 'LIFETIME'])) &&
+             (!('planStartedAt' in data) || data.planStartedAt is int) &&
+             (!('planExpiresAt' in data) || data.planExpiresAt is int) &&
+             (!('clientUpdatedAt' in data) || data.clientUpdatedAt is int);
+    }
+
+    // --- GLOBAL MULTI-DEVICE SHOP DIRECTORY (DEVELOPER-CONTROLLED) ---
+    match /shop_directory/{lookupId} {
+      allow get: if isValidShopLookupId(lookupId);
+      allow list: if isDeveloperAdmin();
+      allow create: if isDeveloperAdmin() &&
+                       isValidShopLookupId(lookupId) &&
+                       incoming().adminUid == request.auth.uid &&
+                       incoming().lookupId == lookupId &&
+                       incoming().keys().hasAll(['adminUid', 'lookupId', 'shopId', 'shopName', 'ownerName', 'passwordSalt', 'passwordHash', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['adminUid', 'lookupId', 'shopId', 'shopName', 'ownerName', 'passwordSalt', 'passwordHash', 'currencySymbol', 'dbName', 'active', 'subscriptionPlan', 'planStartedAt', 'planExpiresAt', 'clientUpdatedAt', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidShopDirectoryEntry(incoming());
+      allow update: if isDeveloperAdmin() &&
+                       isValidShopLookupId(lookupId) &&
+                       isValidShopDirectoryEntry(incoming()) &&
+                       incoming().adminUid == existing().adminUid &&
+                       incoming().lookupId == existing().lookupId &&
+                       incoming().shopId == existing().shopId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'ownerName', 'passwordSalt', 'passwordHash', 'currencySymbol', 'dbName', 'active', 'subscriptionPlan', 'planStartedAt', 'planExpiresAt', 'clientUpdatedAt', 'updatedAt']);
+      allow delete: if isDeveloperAdmin() && isValidShopLookupId(lookupId);
     }
 
     // --- USER-SCOPED SUBCOLLECTIONS ---

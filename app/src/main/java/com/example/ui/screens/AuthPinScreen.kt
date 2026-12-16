@@ -34,9 +34,9 @@ import com.example.data.local.UserAccountEntity
 import com.example.data.preferences.AppLanguage
 import com.example.ui.i18n.LanguageTogglePill
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.CobaltPrimary
+import com.example.ui.theme.IndigoPrimary
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.TealSecondary
+import com.example.ui.theme.SkyBlueAccent
 
 @Composable
 fun AuthPinScreen(
@@ -58,7 +58,7 @@ fun AuthPinScreen(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        CobaltPrimary.copy(alpha = 0.12f),
+                        IndigoPrimary.copy(alpha = 0.08f),
                         MaterialTheme.colorScheme.background
                     )
                 )
@@ -93,7 +93,7 @@ fun AuthPinScreen(
                     .background(MaterialTheme.colorScheme.secondaryContainer)
                     .padding(horizontal = 12.dp, vertical = 5.dp)
             ) {
-                Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(15.dp), tint = TealSecondary)
+                Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(15.dp), tint = SkyBlueAccent)
                 Text(
                     text = if (isOnline) s.offlineSqliteSyncReady else s.offlineSqliteActive,
                     style = MaterialTheme.typography.labelMedium,
@@ -103,7 +103,10 @@ fun AuthPinScreen(
 
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),

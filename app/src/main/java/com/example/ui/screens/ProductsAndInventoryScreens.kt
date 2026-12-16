@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.local.*
 import com.example.ui.components.EmptyStateBanner
+import com.example.ui.components.PosSurfaceCard
 import com.example.ui.components.SyncBadge
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LossRed
@@ -117,7 +118,7 @@ fun ProductsScreen(
                     }
                 }
                 items(filtered, key = { it.id }) { p ->
-                    ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                    PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -387,7 +388,7 @@ fun InventoryScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text(s.inventoryCostValuation, style = MaterialTheme.typography.labelMedium)
@@ -406,7 +407,7 @@ fun InventoryScreen(
                 items(list, key = { it.id }) { p ->
                     val unitProfit = p.retailPrice - p.purchasePrice
                     val marginPct = if (p.retailPrice > 0) ((unitProfit / p.retailPrice) * 100).toInt() else 0
-                    ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                    PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -430,7 +431,7 @@ fun InventoryScreen(
                 }
             } else {
                 items(adjustments, key = { it.id }) { adj ->
-                    ElevatedCard(shape = MaterialTheme.shapes.small) {
+                    PosSurfaceCard(shape = MaterialTheme.shapes.small) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) {
                                 Text(adj.productName, fontWeight = FontWeight.Medium)

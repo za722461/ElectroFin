@@ -10,6 +10,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -19,6 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -109,7 +111,7 @@ class SyncManager(
                     return@withContext SyncSummary(
                         totalPending,
                         0,
-                        "Connect Admin Cloud Sync to sync $totalPending pending records to Cloud Firestore."
+                        "Connect Google Cloud Backup in Settings to sync $totalPending pending records."
                     )
                 }
                 return@withContext syncToFirestoreInternal(
@@ -1065,8 +1067,17 @@ class SyncManager(
         return cleaned.ifBlank { SecurityUtils.newUuid() }.take(128)
     }
 
+    enum class RemoteShopLookupStatus { FOUND, NOT_FOUND, UNAVAILABLE }
+
+    data class RemoteShopLookupResult(
+        val status: RemoteShopLookupStatus,
+        val shop: ShopAccountEntity? = null,
+        val errorMessage: String? = null
+    )
+
     companion object {
         private const val ADMIN_PROFILE_DOC_ID = "primary"
+        private const val SHOP_DIRECTORY_COLLECTION = "shop_directory"
 
         private val SHOP_SUBCOLLECTIONS = listOf(
             "products",
@@ -1332,6 +1343,180 @@ class SyncManager(
                     } ?: emptyList()
                     trySend(shops)
                 }
+            awaitClose { reg.remove() }
+        }
+
+        private fun parseShopDirectoryDocument(
+            loginEmail: String,
+            data: Map<String, Any>?
+        ): ShopAccountEntity? {
+            if (data == null) return null
+            val shopId = sanitizeId((data["shopId"] as? String).orEmpty())
+            val salt = (data["passwordSalt"] as? String).orEmpty()
+            val hash = (data["passwordHash"] as? String).orEmpty()
+            if (shopId.isBlank() || salt.isBlank() || hash.isBlank()) return null
+            return ShopAccountEntity(
+                shopId = shopId,
+                shopName = (data["shopName"] as? String)?.ifBlank { "ElectroPOS Shop" } ?: "ElectroPOS Shop",
+                ownerName = (data["ownerName"] as? String)?.ifBlank { "Shop Owner" } ?: "Shop Owner",
+                ownerPhone = "",
+                loginEmail = loginEmail.trim().lowercase(),
+                passwordSalt = salt,
+                passwordHash = hash,
+                currencySymbol = (data["currencySymbol"] as? String)?.ifBlank { "Rs." } ?: "Rs.",
+                dbName = (data["dbName"] as? String)?.ifBlank { "electropos_shop_${shopId.take(12)}.db" }
+                    ?: "electropos_shop_${shopId.take(12)}.db",
+                isActive = (data["active"] as? Boolean) ?: true,
+                subscriptionPlan = com.example.admin.ShopSubscriptionPlan.fromRaw(data["subscriptionPlan"] as? String).name,
+                planStartedAt = (data["planStartedAt"] as? Number)?.toLong() ?: 0L,
+                planExpiresAt = (data["planExpiresAt"] as? Number)?.toLong() ?: 0L,
+                notes = "",
+                createdAt = (data["clientUpdatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                updatedAt = (data["clientUpdatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+            )
+        }
+
+        suspend fun syncShopDirectoryEntry(
+            firestore: FirebaseFirestore,
+            adminUid: String,
+            shop: ShopAccountEntity
+        ): Result<Unit> = withContext(Dispatchers.IO) {
+            if (adminUid.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("Developer Google account not linked"))
+            }
+            val cleanEmail = shop.loginEmail.trim().lowercase()
+            if (cleanEmail.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Shop login email missing"))
+            }
+            val lookupId = SecurityUtils.shopLookupId(cleanEmail)
+            val safeShop = sanitizeId(shop.shopId)
+            val docRef = firestore.collection(SHOP_DIRECTORY_COLLECTION).document(lookupId)
+            try {
+                val existing = docRef.get().await()
+                if (!existing.exists()) {
+                    docRef.set(
+                        mapOf(
+                            "adminUid" to adminUid,
+                            "lookupId" to lookupId,
+                            "shopId" to safeShop,
+                            "shopName" to shop.shopName.ifBlank { "ElectroPOS Shop" }.take(200),
+                            "ownerName" to shop.ownerName.ifBlank { "Owner" }.take(200),
+                            "passwordSalt" to shop.passwordSalt.take(128),
+                            "passwordHash" to shop.passwordHash.take(256),
+                            "currencySymbol" to shop.currencySymbol.ifBlank { "Rs." }.take(16),
+                            "dbName" to shop.dbName.ifBlank { "electropos_shop_${safeShop.take(12)}.db" }.take(128),
+                            "active" to shop.isActive,
+                            "subscriptionPlan" to com.example.admin.ShopSubscriptionPlan.fromRaw(shop.subscriptionPlan).name,
+                            "planStartedAt" to shop.planStartedAt,
+                            "planExpiresAt" to shop.planExpiresAt,
+                            "clientUpdatedAt" to shop.updatedAt,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    docRef.update(
+                        mapOf(
+                            "shopName" to shop.shopName.ifBlank { "ElectroPOS Shop" }.take(200),
+                            "ownerName" to shop.ownerName.ifBlank { "Owner" }.take(200),
+                            "passwordSalt" to shop.passwordSalt.take(128),
+                            "passwordHash" to shop.passwordHash.take(256),
+                            "currencySymbol" to shop.currencySymbol.ifBlank { "Rs." }.take(16),
+                            "dbName" to shop.dbName.ifBlank { "electropos_shop_${safeShop.take(12)}.db" }.take(128),
+                            "active" to shop.isActive,
+                            "subscriptionPlan" to com.example.admin.ShopSubscriptionPlan.fromRaw(shop.subscriptionPlan).name,
+                            "planStartedAt" to shop.planStartedAt,
+                            "planExpiresAt" to shop.planExpiresAt,
+                            "clientUpdatedAt" to shop.updatedAt,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.WRITE, docRef.path)
+                Result.failure(e)
+            }
+        }
+
+        suspend fun deleteShopDirectoryEntry(
+            firestore: FirebaseFirestore,
+            loginEmail: String
+        ): Result<Unit> = withContext(Dispatchers.IO) {
+            val cleanEmail = loginEmail.trim().lowercase()
+            if (cleanEmail.isBlank()) return@withContext Result.success(Unit)
+            val lookupId = SecurityUtils.shopLookupId(cleanEmail)
+            val docRef = firestore.collection(SHOP_DIRECTORY_COLLECTION).document(lookupId)
+            try {
+                docRef.delete().await()
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.DELETE, docRef.path)
+                Result.failure(e)
+            }
+        }
+
+        suspend fun fetchShopDirectoryByEmail(
+            firestore: FirebaseFirestore,
+            loginEmail: String,
+            forceServer: Boolean
+        ): RemoteShopLookupResult = withContext(Dispatchers.IO) {
+            val cleanEmail = loginEmail.trim().lowercase()
+            if (cleanEmail.isBlank()) {
+                return@withContext RemoteShopLookupResult(RemoteShopLookupStatus.NOT_FOUND)
+            }
+            val lookupId = SecurityUtils.shopLookupId(cleanEmail)
+            val docRef = firestore.collection(SHOP_DIRECTORY_COLLECTION).document(lookupId)
+            try {
+                val snap = if (forceServer) {
+                    withTimeout(8_000L) {
+                        docRef.get(Source.SERVER).await()
+                    }
+                } else {
+                    docRef.get(Source.DEFAULT).await()
+                }
+                if (!snap.exists()) {
+                    return@withContext RemoteShopLookupResult(RemoteShopLookupStatus.NOT_FOUND)
+                }
+                val parsed = parseShopDirectoryDocument(cleanEmail, snap.data)
+                    ?: return@withContext RemoteShopLookupResult(RemoteShopLookupStatus.NOT_FOUND)
+                RemoteShopLookupResult(RemoteShopLookupStatus.FOUND, shop = parsed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.GET, docRef.path)
+                RemoteShopLookupResult(
+                    status = RemoteShopLookupStatus.UNAVAILABLE,
+                    errorMessage = e.localizedMessage
+                )
+            }
+        }
+
+        fun observeShopDirectoryByEmail(
+            firestore: FirebaseFirestore,
+            loginEmail: String
+        ): Flow<ShopAccountEntity?> = callbackFlow {
+            val cleanEmail = loginEmail.trim().lowercase()
+            if (cleanEmail.isBlank()) {
+                trySend(null)
+                close()
+                return@callbackFlow
+            }
+            val lookupId = SecurityUtils.shopLookupId(cleanEmail)
+            val docRef = firestore.collection(SHOP_DIRECTORY_COLLECTION).document(lookupId)
+            val reg = docRef.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    handleFirestoreError(error, OperationType.GET, docRef.path)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null && snapshot.exists()) {
+                    trySend(parseShopDirectoryDocument(cleanEmail, snapshot.data))
+                }
+            }
             awaitClose { reg.remove() }
         }
     }

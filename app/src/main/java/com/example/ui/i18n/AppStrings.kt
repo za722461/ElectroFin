@@ -1,8 +1,10 @@
 package com.example.ui.i18n
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -111,6 +113,7 @@ interface AppStrings {
     val totalProducts: String
     val stockQuantity: String
     val unitsOnHand: String
+    val lowStockSuffix: String
     val customerReceivables: String
     val receivablesSubtitle: String
     val supplierPayables: String
@@ -478,6 +481,17 @@ interface AppStrings {
     val pkgContactAdminToRenew: String
     val pkgGotItBtn: String
 
+    // Developer-Only Admin & Multi-Device Shop Strings
+    val developerAdminDialogTitle: String
+    val developerAdminDialogDesc: String
+    val developerVerifyGoogleBtn: String
+    val developerSetBackupPassHint: String
+    val adminCloudWarningUnlinked: String
+    val shopSuspendedTitle: String
+    val shopSuspendedDesc: String
+    val shopConnectCloudBtn: String
+    val shopCloudBackupPrompt: String
+
     fun subscriptionPlanLabel(plan: com.example.admin.ShopSubscriptionPlan): String = when (language) {
         AppLanguage.ENGLISH -> plan.labelEn
         AppLanguage.URDU -> plan.labelUr
@@ -700,7 +714,7 @@ object EnglishStrings : AppStrings {
     override val optional = "Optional"
     override val walkIn = "Walk-in"
     override val navigateBack = "Navigate back"
-    override val loadStarterCatalog = "Load Starter Catalog"
+    override val loadStarterCatalog = "Add Sample Stock"
     override val printPdf = "Print PDF"
     override val whatsAppPdf = "WhatsApp PDF"
     override val thermalPrint = "Thermal Print"
@@ -715,17 +729,17 @@ object EnglishStrings : AppStrings {
     override val titlePos = "POS / New Sale"
     override val titleProducts = "Electronics Catalog"
     override val titleInstallments = "Installments & Collection"
-    override val titleMore = "All Business Modules"
+    override val titleMore = "Business Modules"
     override val titleInventory = "Inventory & Stock"
     override val titlePurchases = "Stock Purchases"
     override val titleCustomers = "Customers & Ledgers"
     override val titleSuppliers = "Suppliers & Payables"
     override val titleExpenses = "Expense Management"
-    override val titleCashbook = "Cashbook & Double-Entry"
-    override val titleReports = "Reports & Analytics"
+    override val titleCashbook = "Cashbook & Ledger"
+    override val titleReports = "Reports & Accounts"
     override val titleReturns = "Returns & Warranty"
     override val titleSettings = "Settings & Owner"
-    override val titleAiAssistant = "Business Advisor"
+    override val titleAiAssistant = "Hisab & Recovery Desk"
 
     override val synced = "Synced"
     override val switchOrSignOut = "Lock Shop PIN"
@@ -762,6 +776,7 @@ object EnglishStrings : AppStrings {
     override val totalProducts = "Total Products"
     override val stockQuantity = "Stock Quantity"
     override val unitsOnHand = "Units on hand"
+    override val lowStockSuffix = "low stock"
     override val customerReceivables = "Customer Receivables"
     override val receivablesSubtitle = "Installment & credit due"
     override val supplierPayables = "Supplier Payables"
@@ -929,7 +944,7 @@ object EnglishStrings : AppStrings {
     override val moduleReportsSub = "13 PDF & Excel Reports"
     override val moduleReturnsSub = "Claims & Repairs"
     override val moduleSettingsSub = "Language, Sync, Printer, PIN"
-    override val moduleAiAssistantSub = "Profit Insights, Urdu Drafts, Photo Scan"
+    override val moduleAiAssistantSub = "Daily hisab, WhatsApp due reminders & bill check"
 
     override val addCustomer = "Add Customer"
     override val searchCustomerPlaceholder = "Search customer name, CNIC, or mobile"
@@ -1044,11 +1059,11 @@ object EnglishStrings : AppStrings {
     override val lateFeePaid = "Late Fee Paid"
     override val method = "Method"
 
-    override val aiAssistantBtn = "Business Advisor"
-    override val aiAssistantEmptyTitle = "Smart Business Desk"
-    override val aiAssistantEmptyDesc = "Review daily profit & loss, prepare polite WhatsApp installment reminders, check stock reorder priorities, or attach a product/bill photo."
+    override val aiAssistantBtn = "Hisab & Recovery"
+    override val aiAssistantEmptyTitle = "Daily Hisab & Recovery Desk"
+    override val aiAssistantEmptyDesc = "Review today's sales & cash profit, prepare polite WhatsApp due reminders, check items to reorder, or scan a bill photo."
     override val aiQuickInsights = "Sales & Profit Summary"
-    override val aiQuickRecovery = "WhatsApp Recovery Message"
+    override val aiQuickRecovery = "WhatsApp Due Reminder"
     override val aiQuickStock = "Stock Reorder Check"
     override val aiAskHint = "Ask about daily hisab, stock, or recovery..."
     override val aiAttachPhoto = "Attach Bill / Product Photo"
@@ -1063,11 +1078,11 @@ object EnglishStrings : AppStrings {
     override val checkModelDocsBtn = "Complete Model Docs & Serial*"
     override val compulsoryTag = "Required"
 
-    override val portalLoginTitle = "ElectroPOS Access Portal"
-    override val portalLoginSubtitle = "Sign in with the Gmail & Password assigned by your Admin"
-    override val portalEmailLabel = "Gmail / Email Address"
+    override val portalLoginTitle = "ElectroPOS Shop Login"
+    override val portalLoginSubtitle = "Enter your shop email and password to open your counter"
+    override val portalEmailLabel = "Email Address"
     override val portalPasswordLabel = "Password"
-    override val portalSignInBtn = "Open Account"
+    override val portalSignInBtn = "Sign In"
     override val portalAdminSetupTitle = "Create Super Admin Account"
     override val portalAdminSetupDesc = "Set your master Gmail and password to control all shops, create shop accounts, and manage everything."
     override val portalConfirmPasswordLabel = "Confirm Password"
@@ -1099,7 +1114,7 @@ object EnglishStrings : AppStrings {
     override val adminAssignNewPasswordOpt = "New Password (leave blank to keep current)"
     override val adminNotesLabel = "Admin Notes (Optional)"
     override val adminNoShopsTitle = "No Shop Accounts Yet"
-    override val adminNoShopsDesc = "Tap '+ Create Shop' to assign a Gmail and password for any shopkeeper. Without your credentials, no shop can open."
+    override val adminNoShopsDesc = "Tap '+ Create Shop' to assign an Email and Password. Any shopkeeper can open that shop on any mobile phone with those credentials."
     override val signOutShopAccount = "Sign Out Shop Account"
     override val lockStaffPin = "Lock Screen (PIN)"
 
@@ -1115,6 +1130,16 @@ object EnglishStrings : AppStrings {
     override val pkgDaysLeftSuffix = "day(s) left"
     override val pkgContactAdminToRenew = "Please contact your Admin to renew before expiry so your shop access is not interrupted."
     override val pkgGotItBtn = "Understood"
+
+    override val developerAdminDialogTitle = "Developer Super Admin"
+    override val developerAdminDialogDesc = "Admin control is strictly reserved for the app developer (za722461@gmail.com). Verify your developer Google account to create or manage shops for all devices."
+    override val developerVerifyGoogleBtn = "Verify Developer Google Account"
+    override val developerSetBackupPassHint = "Set your developer Admin password (min 6 chars) for quick unlock:"
+    override val adminCloudWarningUnlinked = "Verify developer Google (za722461@gmail.com) above so shops created here open on any mobile phone."
+    override val shopSuspendedTitle = "Shop Account Suspended"
+    override val shopSuspendedDesc = "This shop account is currently suspended by the app Admin. Contact your Admin to reactivate your shop access."
+    override val shopConnectCloudBtn = "Connect Google Cloud Backup"
+    override val shopCloudBackupPrompt = "Optional: Connect your own Google account to back up and restore your shop data."
 }
 
 object UrduStrings : AppStrings {
@@ -1133,7 +1158,7 @@ object UrduStrings : AppStrings {
     override val optional = "اختیاری"
     override val walkIn = "عام کسٹمر"
     override val navigateBack = "واپس جائیں"
-    override val loadStarterCatalog = "ابتدائی مصنوعات لوڈ کریں"
+    override val loadStarterCatalog = "نمونہ اسٹاک لوڈ کریں"
     override val printPdf = "PDF پرنٹ"
     override val whatsAppPdf = "واٹس ایپ PDF"
     override val thermalPrint = "تھرمل پرنٹ"
@@ -1155,10 +1180,10 @@ object UrduStrings : AppStrings {
     override val titleSuppliers = "سپلائرز اور واجبات"
     override val titleExpenses = "دکان کے اخراجات"
     override val titleCashbook = "کیش بک اور کھاتہ"
-    override val titleReports = "رپورٹس اور تجزیہ"
+    override val titleReports = "رپورٹس اور کھاتہ"
     override val titleReturns = "واپسی اور وارنٹی"
     override val titleSettings = "سیٹنگز اور زبان"
-    override val titleAiAssistant = "کاروباری مشیر"
+    override val titleAiAssistant = "حساب اور وصولی ڈیسک"
 
     override val synced = "سنک شدہ"
     override val switchOrSignOut = "PIN لاک کریں"
@@ -1195,6 +1220,7 @@ object UrduStrings : AppStrings {
     override val totalProducts = "کل مصنوعات"
     override val stockQuantity = "اسٹاک تعداد"
     override val unitsOnHand = "موجود یونٹس"
+    override val lowStockSuffix = "کم اسٹاک"
     override val customerReceivables = "کسٹمر واجبات"
     override val receivablesSubtitle = "اقساط اور ادھار باقی"
     override val supplierPayables = "سپلائر ادائیگیاں"
@@ -1362,7 +1388,7 @@ object UrduStrings : AppStrings {
     override val moduleReportsSub = "13 PDF اور Excel رپورٹس"
     override val moduleReturnsSub = "واپسی اور مرمت"
     override val moduleSettingsSub = "زبان، سنک، پرنٹر، PIN"
-    override val moduleAiAssistantSub = "نفع نقصان تجزیہ، واٹس ایپ میسج، تصویر اسکین"
+    override val moduleAiAssistantSub = "روزانہ حساب، واٹس ایپ یاددہانی اور بل چیک"
 
     override val addCustomer = "کسٹمر شامل کریں"
     override val searchCustomerPlaceholder = "کسٹمر کا نام، شناختی کارڈ یا موبائل تلاش کریں"
@@ -1477,11 +1503,11 @@ object UrduStrings : AppStrings {
     override val lateFeePaid = "تاخیر جرمانہ"
     override val method = "طریقہ ادائیگی"
 
-    override val aiAssistantBtn = "کاروباری مشیر"
-    override val aiAssistantEmptyTitle = "اسمارٹ کاروباری ڈیسک"
-    override val aiAssistantEmptyDesc = "اپنی دکان کی فروخت، نفع نقصان، اقساط یاددہانی، کم اسٹاک یا کسی پراڈکٹ/بل کی تصویر کے بارے میں رہنمائی حاصل کریں۔"
+    override val aiAssistantBtn = "حساب اور وصولی"
+    override val aiAssistantEmptyTitle = "روزانہ حساب اور وصولی ڈیسک"
+    override val aiAssistantEmptyDesc = "دکان کی آج کی فروخت، نفع نقصان، اقساط کی یاددہانی، کم اسٹاک یا کسی بل/پراڈکٹ تصویر کا حساب دیکھیں۔"
     override val aiQuickInsights = "فروخت اور منافع کا خلاصہ"
-    override val aiQuickRecovery = "قسط یاددہانی میسج لکھیں"
+    override val aiQuickRecovery = "واٹس ایپ قسط یاددہانی"
     override val aiQuickStock = "کم اسٹاک اور خریداری چیک"
     override val aiAskHint = "فروخت، اسٹاک یا قسط کے بارے میں لکھیں..."
     override val aiAttachPhoto = "بل / پراڈکٹ تصویر لگائیں"
@@ -1496,11 +1522,11 @@ object UrduStrings : AppStrings {
     override val checkModelDocsBtn = "ماڈل کے کاغذات اور سیریل مکمل کریں*"
     override val compulsoryTag = "لازمی"
 
-    override val portalLoginTitle = "الیکٹرو پوس لاگ ان پورٹل"
-    override val portalLoginSubtitle = "اپنی دکان کھولنے کے لیے ایڈمن کا دیا ہوا جی میل اور پاس ورڈ درج کریں"
+    override val portalLoginTitle = "الیکٹرو پوس شاپ لاگ ان"
+    override val portalLoginSubtitle = "اپنا کاؤنٹر کھولنے کے لیے دکان کا ای میل اور پاس ورڈ درج کریں"
     override val portalEmailLabel = "جی میل / ای میل"
     override val portalPasswordLabel = "پاس ورڈ"
-    override val portalSignInBtn = "اکاؤنٹ کھولیں"
+    override val portalSignInBtn = "لاگ ان کریں"
     override val portalAdminSetupTitle = "سپر ایڈمن اکاؤنٹ بنائیں"
     override val portalAdminSetupDesc = "تمام دکانوں کا کنٹرول، نئی دکان کا اکاؤنٹ بنانے اور مکمل انتظام کے لیے اپنا ایڈمن جی میل اور پاس ورڈ سیٹ کریں۔"
     override val portalConfirmPasswordLabel = "پاس ورڈ کی تصدیق"
@@ -1532,7 +1558,7 @@ object UrduStrings : AppStrings {
     override val adminAssignNewPasswordOpt = "نیا پاس ورڈ (پرانا رکھنے کے لیے خالی چھوڑ دیں)"
     override val adminNotesLabel = "ایڈمن نوٹ (اختیاری)"
     override val adminNoShopsTitle = "ابھی کوئی دکان نہیں بنی"
-    override val adminNoShopsDesc = "کسی بھی دکاندار کو جی میل اور پاس ورڈ دینے کے لیے '+ نئی دکان بنائیں' پر کلک کریں۔ اس کے بغیر کوئی دکان نہیں کھلے گی۔"
+    override val adminNoShopsDesc = "کسی بھی دکاندار کو ای میل اور پاس ورڈ دینے کے لیے '+ نئی دکان بنائیں' پر کلک کریں۔ اس ای میل و پاس ورڈ سے دکاندار کسی بھی موبائل پر اپنی دکان کھول سکتا ہے۔"
     override val signOutShopAccount = "دکان اکاؤنٹ لاگ آؤٹ کریں"
     override val lockStaffPin = "اسکرین لاک (PIN)"
 
@@ -1548,6 +1574,16 @@ object UrduStrings : AppStrings {
     override val pkgDaysLeftSuffix = "دن باقی"
     override val pkgContactAdminToRenew = "براہ کرم وقت ختم ہونے سے پہلے ایڈمن سے رابطہ کر کے پیکج تجدید کروائیں تاکہ آپ کا کام متاثر نہ ہو۔"
     override val pkgGotItBtn = "سمجھ گیا"
+
+    override val developerAdminDialogTitle = "ڈویلپر سپر ایڈمن"
+    override val developerAdminDialogDesc = "ایڈمن کنٹرول صرف ایپ ڈویلپر (za722461@gmail.com) کے لیے مخصوص ہے۔ تمام موبائل فونز کے لیے دکانیں بنانے اور کنٹرول کرنے کے لیے اپنا ڈویلپر گوگل اکاؤنٹ تصدیق کریں۔"
+    override val developerVerifyGoogleBtn = "ڈویلپر گوگل اکاؤنٹ کی تصدیق کریں"
+    override val developerSetBackupPassHint = "فوری لاگ ان کے لیے اپنا ایڈمن پاس ورڈ سیٹ کریں (کم از کم 6 حروف):"
+    override val adminCloudWarningUnlinked = "براہ کرم اوپر ڈویلپر گوگل اکاؤنٹ (za722461@gmail.com) جوڑیں تاکہ نئی بننے والی دکانیں ہر موبائل پر کھل سکیں۔"
+    override val shopSuspendedTitle = "دکان کا اکاؤنٹ معطل ہے"
+    override val shopSuspendedDesc = "آپ کی دکان کا اکاؤنٹ ایڈمن کی طرف سے عارضی طور پر بند کر دیا گیا ہے۔ دوبارہ چالو کروانے کے لیے ایڈمن سے رابطہ کریں۔"
+    override val shopConnectCloudBtn = "گوگل کلاؤڈ بیک اپ جوڑیں"
+    override val shopCloudBackupPrompt = "اختیاری: اپنی دکان کا ڈیٹا کلاؤڈ پر محفوظ اور بحال کرنے کے لیے اپنا گوگل اکاؤنٹ جوڑیں۔"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
@@ -1566,34 +1602,39 @@ fun LanguageTogglePill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        tonalElevation = 2.dp,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
                 imageVector = Icons.Filled.Language,
                 contentDescription = "Language / زبان",
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.padding(start = 6.dp).size(17.dp)
             )
             AppLanguage.entries.forEach { lang ->
-                FilterChip(
-                    selected = currentLanguage == lang,
+                val isSelected = currentLanguage == lang
+                Surface(
                     onClick = { onSelectLanguage(lang) },
-                    label = {
+                    shape = RoundedCornerShape(50),
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                    contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(if (lang == AppLanguage.ENGLISH) "lang_en_btn" else "lang_ur_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Text(
                             text = lang.displayName,
-                            fontWeight = if (currentLanguage == lang) FontWeight.Bold else FontWeight.Medium
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
-                    },
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag(if (lang == AppLanguage.ENGLISH) "lang_en_btn" else "lang_ur_btn")
-                )
+                    }
+                }
             }
         }
     }

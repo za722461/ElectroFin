@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,79 +48,99 @@ fun PosTopBar(
     navigationIcon: (@Composable () -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
-    TopAppBar(
-        title = {
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (activeUser != null) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TopAppBar(
+            title = {
+                Column {
                     Text(
-                        text = s.shopOwner,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (activeUser != null) {
+                        Text(
+                            text = s.shopOwner,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
-        },
-        navigationIcon = {
-            if (navigationIcon != null) navigationIcon()
-        },
-        actions = {
-            val pillColor = if (isOnline) {
-                if (pendingSyncCount > 0) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.errorContainer
-            }
-            val pillTextColor = if (isOnline) {
-                if (pendingSyncCount > 0) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
-            } else {
-                MaterialTheme.colorScheme.onErrorContainer
-            }
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(pillColor)
-                    .clickable(onClick = onSyncClick)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .testTag("sync_status_pill"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = if (!isOnline) Icons.Filled.CloudOff else if (pendingSyncCount > 0) Icons.Filled.Sync else Icons.Filled.CloudDone,
-                    contentDescription = if (isOnline) s.onlineSyncStatus else s.offlineMode,
-                    tint = pillTextColor,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = when {
-                        !isOnline -> "${s.offlineMode} ($pendingSyncCount)"
-                        pendingSyncCount > 0 -> "${s.syncNow} ($pendingSyncCount)"
-                        else -> s.synced
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = pillTextColor
-                )
-            }
-            IconButton(
-                onClick = onLogoutClick,
-                modifier = Modifier.testTag("logout_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                    contentDescription = s.switchOrSignOut
-                )
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            },
+            navigationIcon = {
+                if (navigationIcon != null) navigationIcon()
+            },
+            actions = {
+                val pillColor = if (isOnline) {
+                    if (pendingSyncCount > 0) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.errorContainer
+                }
+                val pillTextColor = if (isOnline) {
+                    if (pendingSyncCount > 0) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onErrorContainer
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(pillColor)
+                        .clickable(onClick = onSyncClick)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("sync_status_pill"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (!isOnline) Icons.Filled.CloudOff else if (pendingSyncCount > 0) Icons.Filled.Sync else Icons.Filled.CloudDone,
+                        contentDescription = if (isOnline) s.onlineSyncStatus else s.offlineMode,
+                        tint = pillTextColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = when {
+                            !isOnline -> "${s.offlineMode} ($pendingSyncCount)"
+                            pendingSyncCount > 0 -> "${s.syncNow} ($pendingSyncCount)"
+                            else -> s.synced
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = pillTextColor
+                    )
+                }
+                IconButton(
+                    onClick = onLogoutClick,
+                    modifier = Modifier.testTag("logout_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = s.switchOrSignOut
+                    )
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
         )
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+fun PosSurfaceCard(
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.medium,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(
+        modifier = modifier,
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        content = content
     )
 }
 
@@ -133,14 +154,15 @@ fun KpiStatCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
-    ElevatedCard(
+    Card(
         modifier = modifier
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.elevatedCardColors(
+        colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -161,16 +183,16 @@ fun KpiStatCard(
                 )
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.14f)),
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(accentColor.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
                         tint = accentColor,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -224,9 +246,9 @@ fun SalesVsExpenseCanvasChart(
     modifier: Modifier = Modifier
 ) {
     val s = LocalAppStrings.current
-    val salesColor = MaterialTheme.colorScheme.primary
-    val expenseColor = AmberTertiary
-    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+    val salesColor = IndigoPrimary
+    val expenseColor = AmberAccent
+    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
 
     Column(modifier = modifier) {
         Row(
@@ -262,7 +284,7 @@ fun SalesVsExpenseCanvasChart(
                     val sHeight = ((point.salesAmount / maxVal) * (h - 12f)).toFloat().coerceAtLeast(4f)
                     val eHeight = ((point.expenseAmount / maxVal) * (h - 12f)).toFloat().coerceAtLeast(4f)
                     drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(salesColor, TealSecondary)),
+                        brush = Brush.verticalGradient(listOf(salesColor, SkyBlueAccent)),
                         topLeft = Offset(cx - barW - 2f, h - sHeight),
                         size = Size(barW, sHeight),
                         cornerRadius = CornerRadius(6f, 6f)
@@ -308,8 +330,8 @@ fun CashVsInstallmentRingChart(
 ) {
     val total = (cashSales + installmentSales).coerceAtLeast(0.0)
     val cashFraction = if (total > 0) (cashSales / total).toFloat() else 0.5f
-    val cashColor = TealSecondary
-    val instColor = CobaltBright
+    val cashColor = SkyBlueAccent
+    val instColor = IndigoPrimary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
 
     Row(
@@ -356,9 +378,14 @@ fun EmptyStateBanner(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    ElevatedCard(
+    Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        shape = MaterialTheme.shapes.large
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -368,7 +395,7 @@ fun EmptyStateBanner(
             Box(
                 modifier = Modifier
                     .size(56.dp)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {

@@ -283,6 +283,30 @@
       },
       "required": ["userId", "uuid", "supplierName", "amount", "paymentDate", "createdAt", "updatedAt"]
     },
+    "ShopDirectoryEntry": {
+      "title": "ShopDirectoryEntry",
+      "description": "Global email-hash keyed shop login and subscription license entry controlled solely by the developer Super Admin.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "description": "Developer Firebase Auth UID." },
+        "lookupId": { "type": "string", "description": "64-hex SHA-256 of prefixed lowercase login email." },
+        "shopId": { "type": "string", "description": "Unique shop identifier." },
+        "shopName": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "passwordSalt": { "type": "string" },
+        "passwordHash": { "type": "string" },
+        "currencySymbol": { "type": "string" },
+        "dbName": { "type": "string" },
+        "active": { "type": "boolean" },
+        "subscriptionPlan": { "type": "string" },
+        "planStartedAt": { "type": "integer" },
+        "planExpiresAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "lookupId", "shopId", "shopName", "ownerName", "passwordSalt", "passwordHash", "active", "createdAt", "updatedAt"]
+    },
     "ReturnWarranty": {
       "title": "ReturnWarranty",
       "description": "Product return, exchange, warranty claim, or repair log.",
@@ -309,6 +333,10 @@
     }
   },
   "firestore": {
+    "/shop_directory/{lookupId}": {
+      "schema": { "$ref": "#/entities/ShopDirectoryEntry" },
+      "description": "Global shop login lookup & license enforcement collection managed exclusively by developer Super Admin."
+    },
     "/users/{userId}/admin_profile/{profileId}": {
       "schema": { "$ref": "#/entities/AdminProfile" },
       "description": "Super Admin account credentials and metadata."

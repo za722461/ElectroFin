@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.*
 import com.example.data.repository.PurchaseCartItem
 import com.example.ui.components.EmptyStateBanner
+import com.example.ui.components.PosSurfaceCard
 import com.example.ui.components.SyncBadge
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LossRed
@@ -63,7 +64,7 @@ fun PurchasesScreen(
             }
             items(purchases, key = { it.id }) { pur ->
                 val due = (pur.totalAmount - pur.paidAmount).coerceAtLeast(0.0)
-                ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(pur.invoiceNumber, style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily))
@@ -244,7 +245,7 @@ fun SuppliersScreen(
                 }
             }
             items(suppliers, key = { it.id }) { sup ->
-                ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(sup.name, style = MaterialTheme.typography.titleMedium)
@@ -273,7 +274,7 @@ fun SuppliersScreen(
             if (supplierPayments.isNotEmpty()) {
                 item { Text(s.recentSupplierPayments, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
                 items(supplierPayments.take(15), key = { it.id }) { pay ->
-                    ElevatedCard(shape = MaterialTheme.shapes.small) {
+                    PosSurfaceCard(shape = MaterialTheme.shapes.small) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
                                 Text(pay.supplierName, fontWeight = FontWeight.Medium)

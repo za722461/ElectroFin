@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -139,6 +140,7 @@ fun PosSaleScreen(
                 }
             }
         }
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
         // Product List
         LazyColumn(
@@ -219,12 +221,15 @@ fun PosSaleScreen(
             }
 
             items(filteredProducts, key = { it.id }) { product ->
-                ElevatedCard(
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = product.stockQty > 0) { pickedProductForSale = product }
                         .testTag("pos_product_${product.id}"),
-                    shape = MaterialTheme.shapes.medium
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -288,35 +293,38 @@ fun PosSaleScreen(
         // Sticky Bottom Checkout Bar whenever Cart has items
         if (cart.isNotEmpty()) {
             Surface(
-                tonalElevation = 6.dp,
-                shadowElevation = 8.dp,
+                tonalElevation = 0.dp,
+                shadowElevation = 6.dp,
                 color = MaterialTheme.colorScheme.surface
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            "${FormatUtils.formatCurrency(subtotal, currencySymbol)} (${cart.sumOf { it.quantity }})",
-                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily)
-                        )
-                        if (canSeeProfit) {
-                            Text(
-                                "${s.profitWord}: ${FormatUtils.formatCurrency(estProfit, currencySymbol)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ProfitGreen
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = { showCheckoutChoice = true },
-                        modifier = Modifier.height(48.dp).testTag("checkout_button")
+                Column {
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(s.checkout)
+                        Column {
+                            Text(
+                                "${FormatUtils.formatCurrency(subtotal, currencySymbol)} (${cart.sumOf { it.quantity }})",
+                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily)
+                            )
+                            if (canSeeProfit) {
+                                Text(
+                                    "${s.profitWord}: ${FormatUtils.formatCurrency(estProfit, currencySymbol)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ProfitGreen
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = { showCheckoutChoice = true },
+                            modifier = Modifier.height(48.dp).testTag("checkout_button")
+                        ) {
+                            Text(s.checkout)
+                        }
                     }
                 }
             }

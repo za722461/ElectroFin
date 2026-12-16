@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.admin.AdminUiState
+import com.example.admin.AdminViewModel
 import com.example.admin.ShopAccountEntity
 import com.example.admin.ShopLiveStats
 import com.example.admin.ShopSubscriptionPlan
@@ -36,15 +40,20 @@ import com.example.admin.SubscriptionAlertState
 import com.example.admin.evaluateSubscription
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOutGoogle
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import com.example.data.preferences.AppLanguage
 import com.example.ui.components.EmptyStateBanner
+import com.example.ui.components.PosSurfaceCard
 import com.example.ui.i18n.LanguageTogglePill
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.CobaltPrimary
+import com.example.ui.theme.IndigoPrimary
+import com.example.ui.theme.MidnightSlate
+import com.example.ui.theme.MidnightSlateDeep
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ProfitGreen
 import com.example.ui.theme.ProfitGreenContainer
-import com.example.ui.theme.TealSecondary
+import com.example.ui.theme.SkyBlueAccent
 import com.example.ui.theme.WarningAmber
 import com.example.ui.theme.WarningAmberContainer
 import com.example.util.FormatUtils
@@ -201,6 +210,11 @@ fun AdminPanelScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -225,15 +239,27 @@ fun AdminPanelScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.large,
-                        tonalElevation = 4.dp
+                        shadowElevation = 3.dp
                     ) {
                         Column(
                             modifier = Modifier
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(Color(0xFF0F2537), Color(0xFF1A365D))
+                                        listOf(MidnightSlate, MidnightSlateDeep)
                                     )
                                 )
+                                .drawBehind {
+                                    drawCircle(
+                                        color = IndigoPrimary.copy(alpha = 0.24f),
+                                        radius = size.height * 0.85f,
+                                        center = Offset(size.width * 0.9f, size.height * 0.1f)
+                                    )
+                                    drawCircle(
+                                        color = SkyBlueAccent.copy(alpha = 0.12f),
+                                        radius = size.height * 0.55f,
+                                        center = Offset(size.width * 0.1f, size.height * 0.95f)
+                                    )
+                                }
                                 .padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
@@ -264,8 +290,8 @@ fun AdminPanelScreen(
                                     showShopFormDialog = true
                                 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    contentColor = MaterialTheme.colorScheme.primary
+                                    containerColor = Color.White,
+                                    contentColor = IndigoPrimary
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -283,7 +309,7 @@ fun AdminPanelScreen(
                 // Optional Admin Cloud Backup & Sync Card
                 if (isFirebaseConfigured) {
                     item {
-                        ElevatedCard(
+                        PosSurfaceCard(
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -342,17 +368,33 @@ fun AdminPanelScreen(
                                     )
                                 }
 
-                                if (firebaseUid.isBlank()) {
+                                if (firebaseUid.isBlank() || !uiState.isDeveloperGoogleVerified) {
+                                    Text(
+                                        text = s.adminCloudWarningUnlinked,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
                                     OutlinedButton(
                                         onClick = {
                                             cloudError = null
                                             isConnectingGoogle = true
+                                            if (firebaseUid.isNotBlank()) {
+                                                signOutGoogle(credentialManager, scope)
+                                            }
                                             onGoogleSignInClicked(
                                                 context = context,
                                                 credentialManager = credentialManager,
                                                 onAuthSuccess = {
+                                                    val signedEmail = runCatching {
+                                                        Firebase.auth.currentUser?.email?.trim()?.lowercase()
+                                                    }.getOrNull().orEmpty()
                                                     isConnectingGoogle = false
-                                                    onCloudConnected()
+                                                    if (signedEmail != AdminViewModel.AUTHORIZED_OWNER_EMAIL) {
+                                                        signOutGoogle(credentialManager, scope)
+                                                        cloudError = "Only developer account (${AdminViewModel.AUTHORIZED_OWNER_EMAIL}) can publish shops."
+                                                    } else {
+                                                        onCloudConnected()
+                                                    }
                                                 },
                                                 onAuthError = {
                                                     isConnectingGoogle = false
@@ -375,7 +417,7 @@ fun AdminPanelScreen(
                                             Icon(Icons.Filled.CloudUpload, contentDescription = null)
                                             Spacer(Modifier.width(8.dp))
                                         }
-                                        Text(s.adminConnectCloudBtn)
+                                        Text(s.developerVerifyGoogleBtn)
                                     }
                                 } else {
                                     Row(
@@ -569,12 +611,12 @@ private fun AdminHeroStat(
             text = value,
             style = MaterialTheme.typography.headlineMedium.copy(fontFamily = MonoFontFamily),
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onPrimary
+            color = Color.White
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+            color = Color.White.copy(alpha = 0.8f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -615,7 +657,7 @@ private fun AdminShopCard(
         }
     }
 
-    ElevatedCard(
+    PosSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large
     ) {
@@ -1015,7 +1057,9 @@ private fun AdminSecurityDialog(
                 )
                 OutlinedTextField(
                     value = newEmail,
-                    onValueChange = { newEmail = it; errorMsg = null },
+                    onValueChange = {},
+                    readOnly = true,
+                    enabled = false,
                     label = { Text(s.portalEmailLabel) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,

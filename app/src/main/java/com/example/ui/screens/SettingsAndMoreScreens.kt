@@ -4,6 +4,8 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -20,20 +23,30 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import com.example.auth.onGoogleSignInClicked
+import com.example.auth.signOutGoogle
 import com.example.data.local.*
 import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.BusinessSettings
 import com.example.hardware.PairedPrinterDevice
 import com.example.hardware.ThermalPrinterManager
+import com.example.ui.components.PosSurfaceCard
 import com.example.ui.i18n.LanguageTogglePill
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.AmberAccent
+import com.example.ui.theme.IndigoPrimary
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.ProfitGreen
+import com.example.ui.theme.SkyBlueAccent
 import com.example.ui.theme.ThemeMode
 import com.example.util.FormatUtils
 
@@ -41,7 +54,8 @@ data class ModuleTile(
     val route: String,
     val title: String,
     val subtitle: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val accent: Color
 )
 
 @Composable
@@ -53,21 +67,21 @@ fun MoreHubScreen(
     val s = LocalAppStrings.current
     val modules = remember(s) {
         listOf(
-            ModuleTile("ai_assistant", s.aiAssistantBtn, s.moduleAiAssistantSub, Icons.Filled.SupportAgent),
-            ModuleTile("inventory", s.titleInventory, s.moduleInventorySub, Icons.Filled.Inventory),
-            ModuleTile("purchases", s.titlePurchases, s.modulePurchasesSub, Icons.Filled.LocalShipping),
-            ModuleTile("customers", s.titleCustomers, s.moduleCustomersSub, Icons.Filled.People),
-            ModuleTile("suppliers", s.titleSuppliers, s.moduleSuppliersSub, Icons.Filled.Store),
-            ModuleTile("expenses", s.titleExpenses, s.moduleExpensesSub, Icons.AutoMirrored.Filled.ReceiptLong),
-            ModuleTile("cashbook", s.titleCashbook, s.moduleCashbookSub, Icons.Filled.AccountBalanceWallet),
-            ModuleTile("reports", s.titleReports, s.moduleReportsSub, Icons.Filled.Assessment),
-            ModuleTile("returns", s.titleReturns, s.moduleReturnsSub, Icons.Filled.BuildCircle),
-            ModuleTile("settings", s.titleSettings, s.moduleSettingsSub, Icons.Filled.Settings)
+            ModuleTile("inventory", s.titleInventory, s.moduleInventorySub, Icons.Filled.Inventory, IndigoPrimary),
+            ModuleTile("purchases", s.titlePurchases, s.modulePurchasesSub, Icons.Filled.LocalShipping, SkyBlueAccent),
+            ModuleTile("customers", s.titleCustomers, s.moduleCustomersSub, Icons.Filled.People, IndigoPrimary),
+            ModuleTile("suppliers", s.titleSuppliers, s.moduleSuppliersSub, Icons.Filled.Store, AmberAccent),
+            ModuleTile("expenses", s.titleExpenses, s.moduleExpensesSub, Icons.AutoMirrored.Filled.ReceiptLong, AmberAccent),
+            ModuleTile("cashbook", s.titleCashbook, s.moduleCashbookSub, Icons.Filled.AccountBalanceWallet, ProfitGreen),
+            ModuleTile("reports", s.titleReports, s.moduleReportsSub, Icons.Filled.Assessment, IndigoPrimary),
+            ModuleTile("returns", s.titleReturns, s.moduleReturnsSub, Icons.Filled.BuildCircle, SkyBlueAccent),
+            ModuleTile("ai_assistant", s.aiAssistantBtn, s.moduleAiAssistantSub, Icons.Filled.Calculate, SkyBlueAccent),
+            ModuleTile("settings", s.titleSettings, s.moduleSettingsSub, Icons.Filled.Settings, IndigoPrimary)
         )
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ElevatedCard(
+        PosSurfaceCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -100,20 +114,38 @@ fun MoreHubScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(modules, key = { it.route }) { tile ->
-                ElevatedCard(
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onNavigateRoute(tile.route) }
                         .testTag("more_tile_${tile.route}"),
-                    shape = MaterialTheme.shapes.large
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(tile.icon, contentDescription = tile.title, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-                        Text(tile.title, style = MaterialTheme.typography.titleMedium)
-                        Text(tile.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(tile.accent.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = tile.icon,
+                                contentDescription = tile.title,
+                                tint = tile.accent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(tile.title, style = MaterialTheme.typography.titleMedium)
+                            Text(tile.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -146,10 +178,15 @@ fun SettingsScreen(
     onImportBackup: (android.net.Uri) -> Unit,
     shopLoginEmail: String = "",
     isAdminImpersonating: Boolean = false,
-    hasGoogleCloudSession: Boolean = false
+    hasGoogleCloudSession: Boolean = false,
+    isFirebaseConfigured: Boolean = false
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    var cloudAuthError by remember { mutableStateOf<String?>(null) }
+    var isConnectingGoogle by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -281,16 +318,85 @@ fun SettingsScreen(
                                 if (lastSyncMessage.isNotBlank()) {
                                     Text(lastSyncMessage, style = MaterialTheme.typography.bodySmall)
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Button(onClick = onTriggerSync, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Filled.Sync, contentDescription = null)
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(s.syncNow)
+                                if (isFirebaseConfigured && !isAdminImpersonating && !hasGoogleCloudSession) {
+                                    Text(
+                                        text = s.shopCloudBackupPrompt,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (!cloudAuthError.isNullOrBlank()) {
+                                        Text(
+                                            text = cloudAuthError!!,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
                                     }
-                                    FilledTonalButton(onClick = onPullFromCloud, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Filled.CloudDownload, contentDescription = null)
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(s.restoreCloud)
+                                    Button(
+                                        onClick = {
+                                            cloudAuthError = null
+                                            isConnectingGoogle = true
+                                            onGoogleSignInClicked(
+                                                context = context,
+                                                credentialManager = credentialManager,
+                                                onAuthSuccess = { isConnectingGoogle = false },
+                                                onAuthError = {
+                                                    isConnectingGoogle = false
+                                                    cloudAuthError = it
+                                                },
+                                                scope = scope,
+                                                onAuthCancelled = { isConnectingGoogle = false }
+                                            )
+                                        },
+                                        enabled = !isConnectingGoogle,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("settings_connect_google_backup_btn")
+                                    ) {
+                                        if (isConnectingGoogle) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.onPrimary
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                        } else {
+                                            Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                        Text(s.shopConnectCloudBtn)
+                                    }
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Button(
+                                            onClick = onTriggerSync,
+                                            modifier = Modifier.weight(1f).height(48.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Sync, contentDescription = null)
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(s.syncNow)
+                                        }
+                                        FilledTonalButton(
+                                            onClick = onPullFromCloud,
+                                            modifier = Modifier.weight(1f).height(48.dp)
+                                        ) {
+                                            Icon(Icons.Filled.CloudDownload, contentDescription = null)
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(s.restoreCloud)
+                                        }
+                                    }
+                                    if (hasGoogleCloudSession && !isAdminImpersonating) {
+                                        TextButton(
+                                            onClick = { signOutGoogle(credentialManager, scope) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .testTag("settings_unlink_google_backup_btn")
+                                        ) {
+                                            Icon(Icons.Filled.LinkOff, contentDescription = null)
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(s.signOutGoogleAccount)
+                                        }
                                     }
                                 }
                                 OutlinedButton(

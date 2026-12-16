@@ -474,6 +474,18 @@ class ElectroPosBusinessLogicTest {
     }
 
     @Test
+    fun `shop directory lookup id is deterministic normalized 64-char sha256 hex`() {
+        val a = SecurityUtils.shopLookupId("  Madina.Shop@GMAIL.com ")
+        val b = SecurityUtils.shopLookupId("madina.shop@gmail.com")
+        val c = SecurityUtils.shopLookupId("other.shop@gmail.com")
+
+        assertEquals(64, a.length)
+        assertEquals(a, b)
+        assertNotEquals(a, c)
+        assertTrue(a.matches(Regex("^[a-f0-9]{64}$")))
+    }
+
+    @Test
     fun `model document requirements adapt per category and flagship phone model`() {
         val standardPhone = ProductEntity(
             name = "Redmi A3",

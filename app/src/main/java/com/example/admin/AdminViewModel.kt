@@ -40,7 +40,9 @@ data class AdminUiState(
     val adminEmail: String = "",
     val shops: List<ShopAccountEntity> = emptyList(),
     val statsByShopId: Map<String, ShopLiveStats> = emptyMap(),
-    val isSyncingCloud: Boolean = false
+    val isSyncingCloud: Boolean = false,
+    val isAuthenticating: Boolean = false,
+    val isDeveloperGoogleVerified: Boolean = false
 )
 
 class AdminViewModel(application: Application) : AndroidViewModel(application) {
@@ -52,23 +54,37 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _statsMap = MutableStateFlow<Map<String, ShopLiveStats>>(emptyMap())
     private val _isSyncingCloud = MutableStateFlow(false)
+    private val _isAuthenticating = MutableStateFlow(false)
+    private val _isDeveloperGoogleVerified = MutableStateFlow(false)
+
     private var cloudObserverJob: Job? = null
+    private var liveShopObserverJob: Job? = null
 
     private val _adminMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val adminMessages: SharedFlow<String> = _adminMessages.asSharedFlow()
+
+    private val statusFlags = combine(
+        _isSyncingCloud,
+        _isAuthenticating,
+        _isDeveloperGoogleVerified
+    ) { syncing, authing, devVerified ->
+        Triple(syncing, authing, devVerified)
+    }
 
     val uiState: StateFlow<AdminUiState> = combine(
         vaultDao.observeAdmin(),
         vaultDao.observeShops(),
         _statsMap,
-        _isSyncingCloud
-    ) { admin, shops, stats, syncing ->
+        statusFlags
+    ) { admin, shops, stats, flags ->
         AdminUiState(
             hasAdminConfigured = admin != null,
             adminEmail = admin?.adminEmail ?: "",
             shops = shops,
             statsByShopId = stats,
-            isSyncingCloud = syncing
+            isSyncingCloud = flags.first,
+            isAuthenticating = flags.second,
+            isDeveloperGoogleVerified = flags.third
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AdminUiState())
 
@@ -90,8 +106,12 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 Firebase.auth.authStateFlow().collect { user ->
                     cloudObserverJob?.cancel()
                     val uid = user?.uid
+                    val email = user?.email?.trim()?.lowercase().orEmpty()
+                    val isDev = email == AUTHORIZED_OWNER_EMAIL
+                    _isDeveloperGoogleVerified.value = isDev
                     val fs = app.firestore
-                    if (!uid.isNullOrBlank() && fs != null) {
+                    // Only sync the global Admin shop registry when signed in as the verified developer account
+                    if (isDev && !uid.isNullOrBlank() && fs != null) {
                         cloudObserverJob = launch {
                             SyncManager.observeShopRegistryFromFirestore(fs, uid).collect { cloudShops ->
                                 mergeCloudShopsIntoLocal(cloudShops)
@@ -103,9 +123,46 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun currentCloudUid(): String? = runCatching {
-        if (app.isFirebaseConfigured) Firebase.auth.currentUser?.uid else null
+    private fun currentDeveloperCloudUid(): String? = runCatching {
+        if (!app.isFirebaseConfigured) return null
+        val user = Firebase.auth.currentUser ?: return null
+        if (user.email?.trim()?.lowercase() == AUTHORIZED_OWNER_EMAIL) user.uid else null
     }.getOrNull()
+
+    private fun isDeveloperAuthValid(): Boolean {
+        if (!app.isFirebaseConfigured) return true
+        val user = runCatching { Firebase.auth.currentUser }.getOrNull() ?: return false
+        return user.email?.trim()?.lowercase() == AUTHORIZED_OWNER_EMAIL
+    }
+
+    private fun startObservingLiveShopStatus(loginEmail: String) {
+        liveShopObserverJob?.cancel()
+        val fs = app.firestore ?: return
+        val cleanEmail = loginEmail.trim().lowercase()
+        liveShopObserverJob = viewModelScope.launch {
+            SyncManager.observeShopDirectoryByEmail(fs, cleanEmail).collect { remoteShop ->
+                if (remoteShop != null) {
+                    val localExisting = vaultDao.getShopById(remoteShop.shopId)
+                        ?: vaultDao.findShopByEmail(cleanEmail)
+                    val merged = remoteShop.copy(
+                        dbName = localExisting?.dbName ?: remoteShop.dbName,
+                        ownerPhone = localExisting?.ownerPhone.orEmpty(),
+                        notes = localExisting?.notes.orEmpty()
+                    )
+                    vaultDao.upsertShop(merged)
+                    val active = _portalSession.value
+                    if (active is PortalSession.ShopSession && !active.isAdminImpersonating && active.shop.shopId == merged.shopId) {
+                        _portalSession.value = active.copy(shop = merged)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopObservingLiveShopStatus() {
+        liveShopObserverJob?.cancel()
+        liveShopObserverJob = null
+    }
 
     private suspend fun mergeCloudShopsIntoLocal(cloudShops: List<ShopAccountEntity>) {
         for (cloudShop in cloudShops) {
@@ -152,7 +209,11 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val cleanEmail = email.trim().lowercase()
         if (cleanEmail != AUTHORIZED_OWNER_EMAIL) {
-            onError("Admin setup is restricted to owner account ($AUTHORIZED_OWNER_EMAIL).")
+            onError("Admin access is locked exclusively to developer account ($AUTHORIZED_OWNER_EMAIL).")
+            return
+        }
+        if (app.isFirebaseConfigured && !isDeveloperAuthValid()) {
+            onError("Sign in with Google account $AUTHORIZED_OWNER_EMAIL first to verify developer identity.")
             return
         }
         if (password.length < 6) {
@@ -166,11 +227,11 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val existing = vaultDao.getAdminOnce()
             if (existing != null) {
-                onError("Super Admin is already configured. Please log in.")
+                onError("Developer Admin is already configured. Please log in.")
                 return@launch
             }
             val salt = SecurityUtils.generateSalt()
-            val hash = SecurityUtils.hashPassword(password, salt)
+            val hash = withContext(Dispatchers.Default) { SecurityUtils.hashPassword(password, salt) }
             val newAdmin = AdminCredentialEntity(
                 id = 1,
                 adminEmail = cleanEmail,
@@ -178,7 +239,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 passwordHash = hash
             )
             vaultDao.upsertAdmin(newAdmin)
-            // Preserve pre-existing legacy shop records if user already entered data before Admin setup
             var migratedLegacyShop: ShopAccountEntity? = null
             withContext(Dispatchers.IO) {
                 val existingShops = vaultDao.getShopsOnce()
@@ -197,71 +257,254 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                         currencySymbol = "Rs.",
                         dbName = ElectroPosDatabase.LEGACY_DB_NAME,
                         isActive = false,
-                        notes = "Existing local shop data. Edit to assign Gmail & Password."
+                        notes = "Existing local shop data. Edit to assign Email & Password."
                     )
                     vaultDao.upsertShop(legacyEntity)
                     migratedLegacyShop = legacyEntity
                 }
             }
-            val uid = currentCloudUid()
+            val uid = currentDeveloperCloudUid()
             val fs = app.firestore
             if (!uid.isNullOrBlank() && fs != null) {
                 launch {
                     SyncManager.syncAdminProfileToFirestore(fs, uid, newAdmin)
-                    migratedLegacyShop?.let { SyncManager.syncSingleShopToFirestore(fs, uid, it) }
+                    migratedLegacyShop?.let {
+                        SyncManager.syncSingleShopToFirestore(fs, uid, it)
+                        SyncManager.syncShopDirectoryEntry(fs, uid, it)
+                    }
                 }
             }
             _portalSession.value = PortalSession.SuperAdmin(cleanEmail)
         }
     }
 
-    fun loginWithEmailPassword(
-        email: String,
-        password: String,
+    fun verifyAndOpenDeveloperAdmin(
+        uid: String,
+        googleEmail: String,
+        newPassword: String = "",
+        confirmPassword: String = "",
+        onNeedPasswordSetup: () -> Unit = {},
+        onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        val cleanEmail = email.trim().lowercase()
-        if (cleanEmail.isBlank() || password.isBlank()) {
-            onError("Enter both Gmail and Password.")
+        val cleanGoogle = googleEmail.trim().lowercase()
+        if (cleanGoogle != AUTHORIZED_OWNER_EMAIL) {
+            onError("Access denied: Super Admin control belongs solely to developer $AUTHORIZED_OWNER_EMAIL.")
+            return
+        }
+        val fs = app.firestore
+        if (fs == null || uid.isBlank()) {
+            onError("Cloud Firestore is unavailable on this build.")
             return
         }
         viewModelScope.launch {
-            val admin = vaultDao.getAdminOnce()
-            if (admin != null && cleanEmail == admin.adminEmail.trim().lowercase()) {
-                val ok = withContext(Dispatchers.Default) {
-                    SecurityUtils.verifyPassword(password, admin.passwordSalt, admin.passwordHash)
+            _isSyncingCloud.value = true
+            try {
+                val cloudAdmin = SyncManager.pullAdminProfileFromFirestore(fs, uid).getOrElse { err ->
+                    onError("Failed to verify Admin profile: ${err.localizedMessage}")
+                    return@launch
                 }
-                if (ok) {
-                    refreshAllShopStats()
-                    _portalSession.value = PortalSession.SuperAdmin(admin.adminEmail)
-                } else {
-                    onError("Incorrect password for Admin account.")
+                val localAdmin = vaultDao.getAdminOnce()
+                val resolvedAdmin = when {
+                    cloudAdmin != null && (localAdmin == null || cloudAdmin.updatedAt >= localAdmin.updatedAt) -> {
+                        vaultDao.upsertAdmin(cloudAdmin)
+                        cloudAdmin
+                    }
+                    localAdmin != null -> {
+                        SyncManager.syncAdminProfileToFirestore(fs, uid, localAdmin)
+                        localAdmin
+                    }
+                    newPassword.isNotBlank() -> {
+                        if (newPassword.length < 6) {
+                            onError("Admin password must be at least 6 characters.")
+                            return@launch
+                        }
+                        if (newPassword != confirmPassword) {
+                            onError("Passwords do not match.")
+                            return@launch
+                        }
+                        val salt = SecurityUtils.generateSalt()
+                        val hash = withContext(Dispatchers.Default) {
+                            SecurityUtils.hashPassword(newPassword, salt)
+                        }
+                        val created = AdminCredentialEntity(
+                            id = 1,
+                            adminEmail = AUTHORIZED_OWNER_EMAIL,
+                            passwordSalt = salt,
+                            passwordHash = hash
+                        )
+                        vaultDao.upsertAdmin(created)
+                        SyncManager.syncAdminProfileToFirestore(fs, uid, created)
+                        created
+                    }
+                    else -> {
+                        onNeedPasswordSetup()
+                        return@launch
+                    }
                 }
+
+                // Sync shops both ways & ensure every shop is published to global shop_directory
+                val localShops = vaultDao.getShopsOnce()
+                val cloudShops = SyncManager.pullShopRegistryFromFirestore(fs, uid).getOrElse { emptyList() }
+                mergeCloudShopsIntoLocal(cloudShops)
+                val mergedAllShops = vaultDao.getShopsOnce()
+                for (shop in mergedAllShops) {
+                    SyncManager.syncSingleShopToFirestore(fs, uid, shop)
+                    SyncManager.syncShopDirectoryEntry(fs, uid, shop)
+                }
+                for (cloudShop in cloudShops) {
+                    val activeShop = vaultDao.getShopById(cloudShop.shopId) ?: cloudShop
+                    val db = ElectroPosDatabase.forShop(app, activeShop.dbName)
+                    app.syncManagerForShop(db, activeShop).pullFromCloudFirestore(uid)
+                }
+                refreshAllShopStats(mergedAllShops)
+                _portalSession.value = PortalSession.SuperAdmin(resolvedAdmin.adminEmail)
+                onSuccess()
+            } finally {
+                _isSyncingCloud.value = false
+            }
+        }
+    }
+
+    fun loginWithEmailPassword(
+        email: String,
+        password: String,
+        onError: (String) -> Unit,
+        onRequireDeveloperVerification: () -> Unit = {}
+    ) {
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank() || password.isBlank()) {
+            onError("Enter both Email and Password.")
+            return
+        }
+        viewModelScope.launch {
+            if (cleanEmail == AUTHORIZED_OWNER_EMAIL) {
+                val localAdmin = vaultDao.getAdminOnce()
+                if (localAdmin != null) {
+                    val ok = withContext(Dispatchers.Default) {
+                        SecurityUtils.verifyPassword(password, localAdmin.passwordSalt, localAdmin.passwordHash)
+                    }
+                    if (ok) {
+                        // If signed into Google as a different account on a shopkeeper phone, deny Admin access
+                        val currentGoogle = runCatching {
+                            if (app.isFirebaseConfigured) Firebase.auth.currentUser?.email?.trim()?.lowercase() else null
+                        }.getOrNull()
+                        if (currentGoogle != null && currentGoogle != AUTHORIZED_OWNER_EMAIL) {
+                            onError("Admin access is restricted to developer $AUTHORIZED_OWNER_EMAIL.")
+                            return@launch
+                        }
+                        refreshAllShopStats()
+                        _portalSession.value = PortalSession.SuperAdmin(localAdmin.adminEmail)
+                    } else {
+                        onError("Incorrect password for Developer Admin account.")
+                    }
+                    return@launch
+                }
+
+                // Local Admin not initialized on this device yet
+                val devUid = currentDeveloperCloudUid()
+                val fs = app.firestore
+                if (!devUid.isNullOrBlank() && fs != null) {
+                    _isAuthenticating.value = true
+                    try {
+                        val cloudAdmin = SyncManager.pullAdminProfileFromFirestore(fs, devUid).getOrNull()
+                        if (cloudAdmin != null) {
+                            val ok = withContext(Dispatchers.Default) {
+                                SecurityUtils.verifyPassword(password, cloudAdmin.passwordSalt, cloudAdmin.passwordHash)
+                            }
+                            if (ok) {
+                                vaultDao.upsertAdmin(cloudAdmin)
+                                val cloudShops = SyncManager.pullShopRegistryFromFirestore(fs, devUid).getOrElse { emptyList() }
+                                mergeCloudShopsIntoLocal(cloudShops)
+                                cloudShops.forEach { SyncManager.syncShopDirectoryEntry(fs, devUid, it) }
+                                refreshAllShopStats()
+                                _portalSession.value = PortalSession.SuperAdmin(cloudAdmin.adminEmail)
+                            } else {
+                                onError("Incorrect password for Developer Admin account.")
+                            }
+                            return@launch
+                        }
+                    } finally {
+                        _isAuthenticating.value = false
+                    }
+                }
+                onRequireDeveloperVerification()
                 return@launch
             }
 
-            val shop = vaultDao.findShopByEmail(cleanEmail)
-            if (shop == null) {
-                onError("No shop account found for this Gmail. Contact Admin to create your account.")
-                return@launch
+            // Shopkeeper Login on ANY device: check global Cloud shop_directory first, fall back offline to Room cache
+            _isAuthenticating.value = true
+            try {
+                val fs = app.firestore
+                var resolvedShop: ShopAccountEntity? = null
+                var remoteConfirmedMissing = false
+
+                if (fs != null) {
+                    val isOnline = app.connectivityObserver.isOnline.value
+                    val lookup = SyncManager.fetchShopDirectoryByEmail(
+                        firestore = fs,
+                        loginEmail = cleanEmail,
+                        forceServer = isOnline
+                    )
+                    when (lookup.status) {
+                        SyncManager.RemoteShopLookupStatus.FOUND -> {
+                            val cloudShop = lookup.shop
+                            if (cloudShop != null) {
+                                val existingLocal = vaultDao.getShopById(cloudShop.shopId)
+                                    ?: vaultDao.findShopByEmail(cleanEmail)
+                                val merged = cloudShop.copy(
+                                    dbName = existingLocal?.dbName ?: cloudShop.dbName,
+                                    ownerPhone = existingLocal?.ownerPhone.orEmpty(),
+                                    notes = existingLocal?.notes.orEmpty()
+                                )
+                                vaultDao.upsertShop(merged)
+                                resolvedShop = merged
+                            }
+                        }
+                        SyncManager.RemoteShopLookupStatus.NOT_FOUND -> {
+                            remoteConfirmedMissing = true
+                        }
+                        SyncManager.RemoteShopLookupStatus.UNAVAILABLE -> {
+                            resolvedShop = vaultDao.findShopByEmail(cleanEmail)
+                        }
+                    }
+                } else {
+                    resolvedShop = vaultDao.findShopByEmail(cleanEmail)
+                }
+
+                if (resolvedShop == null) {
+                    onError(
+                        if (remoteConfirmedMissing) {
+                            "No shop account found for $cleanEmail. Ask the app Admin to create your shop account."
+                        } else {
+                            "Unable to verify shop offline. Connect to the internet once to sign in."
+                        }
+                    )
+                    return@launch
+                }
+
+                val passwordOk = withContext(Dispatchers.Default) {
+                    SecurityUtils.verifyPassword(password, resolvedShop.passwordSalt, resolvedShop.passwordHash)
+                }
+                if (!passwordOk) {
+                    onError("Incorrect password. Contact Admin if you forgot your shop password.")
+                    return@launch
+                }
+                if (!resolvedShop.isActive) {
+                    onError("This shop account has been suspended by Admin.")
+                    return@launch
+                }
+                val subInfo = resolvedShop.evaluateSubscription()
+                if (subInfo.isExpired) {
+                    onError("Your ${subInfo.plan.labelEn} package expired on ${FormatUtils.formatDate(subInfo.expiresAt)}. Contact Admin to renew.")
+                    return@launch
+                }
+
+                startObservingLiveShopStatus(resolvedShop.loginEmail)
+                _portalSession.value = PortalSession.ShopSession(shop = resolvedShop, isAdminImpersonating = false)
+            } finally {
+                _isAuthenticating.value = false
             }
-            val passwordOk = withContext(Dispatchers.Default) {
-                SecurityUtils.verifyPassword(password, shop.passwordSalt, shop.passwordHash)
-            }
-            if (!passwordOk) {
-                onError("Incorrect password. Shop cannot open without valid Admin credentials.")
-                return@launch
-            }
-            if (!shop.isActive) {
-                onError("This shop account has been suspended by Admin.")
-                return@launch
-            }
-            val subInfo = shop.evaluateSubscription()
-            if (subInfo.isExpired) {
-                onError("Your ${subInfo.plan.labelEn} package expired on ${FormatUtils.formatDate(subInfo.expiresAt)}. Contact Admin to renew.")
-                return@launch
-            }
-            _portalSession.value = PortalSession.ShopSession(shop = shop, isAdminImpersonating = false)
         }
     }
 
@@ -289,7 +532,11 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-            onError("Enter a valid Gmail / Email address for the shop.")
+            onError("Enter a valid Email address for the shop.")
+            return
+        }
+        if (cleanEmail == AUTHORIZED_OWNER_EMAIL) {
+            onError("Shop email cannot be the same as Developer Admin email ($AUTHORIZED_OWNER_EMAIL).")
             return
         }
         if (editingShop == null && cleanPass.length < 4) {
@@ -304,7 +551,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val admin = vaultDao.getAdminOnce()
             if (admin != null && cleanEmail == admin.adminEmail.trim().lowercase()) {
-                onError("Shop Gmail cannot be the same as Super Admin Gmail.")
+                onError("Shop Email cannot be the same as Super Admin Email.")
                 return@launch
             }
             val duplicate = vaultDao.findShopByEmail(cleanEmail)
@@ -369,7 +616,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             vaultDao.upsertShop(shop)
-            // Keep shop's preferences synced with updated shop name/currency
             app.preferencesForShop(shop).updateBusinessProfile(
                 name = shop.shopName,
                 tagline = "Mobiles, Appliances & Solar Solutions",
@@ -379,12 +625,27 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 terms = com.example.data.preferences.BusinessSettings.DEFAULT_AGREEMENT_TERMS
             )
             refreshAllShopStats()
-            val uid = currentCloudUid()
+
+            val uid = currentDeveloperCloudUid()
             val fs = app.firestore
             if (!uid.isNullOrBlank() && fs != null) {
-                launch { SyncManager.syncSingleShopToFirestore(fs, uid, shop) }
+                launch {
+                    if (editingShop != null && !editingShop.loginEmail.equals(shop.loginEmail, ignoreCase = true)) {
+                        SyncManager.deleteShopDirectoryEntry(fs, editingShop.loginEmail)
+                    }
+                    val regRes = SyncManager.syncSingleShopToFirestore(fs, uid, shop)
+                    val dirRes = SyncManager.syncShopDirectoryEntry(fs, uid, shop)
+                    if (regRes.isSuccess && dirRes.isSuccess) {
+                        _adminMessages.tryEmit("Saved & published ${shop.shopName} (${subscriptionPlan.labelEn}) for all mobile devices.")
+                    } else {
+                        _adminMessages.tryEmit("Saved locally; Cloud publish failed (${dirRes.exceptionOrNull()?.localizedMessage ?: "error"}). Check internet.")
+                    }
+                }
+            } else if (app.isFirebaseConfigured) {
+                _adminMessages.tryEmit("Saved locally. Connect developer Google ($AUTHORIZED_OWNER_EMAIL) above so shopkeeper can log in on other phones.")
+            } else {
+                _adminMessages.tryEmit("Saved ${shop.shopName} (${subscriptionPlan.labelEn}).")
             }
-            _adminMessages.tryEmit("Saved ${shop.shopName} (${subscriptionPlan.labelEn})")
             onSuccess(shop, cleanPass.ifBlank { null })
         }
     }
@@ -400,10 +661,13 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 updatedAt = now
             )
             vaultDao.updateShop(updated)
-            val uid = currentCloudUid()
+            val uid = currentDeveloperCloudUid()
             val fs = app.firestore
             if (!uid.isNullOrBlank() && fs != null) {
-                launch { SyncManager.syncSingleShopToFirestore(fs, uid, updated) }
+                launch {
+                    SyncManager.syncSingleShopToFirestore(fs, uid, updated)
+                    SyncManager.syncShopDirectoryEntry(fs, uid, updated)
+                }
             }
             _adminMessages.tryEmit("Renewed ${updated.shopName} (${plan.labelEn}).")
         }
@@ -413,10 +677,13 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val updated = shop.copy(isActive = !shop.isActive, updatedAt = System.currentTimeMillis())
             vaultDao.updateShop(updated)
-            val uid = currentCloudUid()
+            val uid = currentDeveloperCloudUid()
             val fs = app.firestore
             if (!uid.isNullOrBlank() && fs != null) {
-                launch { SyncManager.syncSingleShopToFirestore(fs, uid, updated) }
+                launch {
+                    SyncManager.syncSingleShopToFirestore(fs, uid, updated)
+                    SyncManager.syncShopDirectoryEntry(fs, uid, updated)
+                }
             }
             _adminMessages.tryEmit(
                 if (updated.isActive) "${updated.shopName} activated." else "${updated.shopName} suspended."
@@ -430,20 +697,25 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 ElectroPosDatabase.closeAndDeleteShopDatabase(app, shop.dbName)
             }
-            val uid = currentCloudUid()
+            val uid = currentDeveloperCloudUid()
             val fs = app.firestore
             if (!uid.isNullOrBlank() && fs != null) {
-                launch { SyncManager.deleteShopFromFirestore(fs, uid, shop.shopId) }
+                launch {
+                    SyncManager.deleteShopFromFirestore(fs, uid, shop.shopId)
+                    SyncManager.deleteShopDirectoryEntry(fs, shop.loginEmail)
+                }
             }
             _adminMessages.tryEmit("Deleted ${shop.shopName}")
         }
     }
 
     fun enterShopAsAdmin(shop: ShopAccountEntity) {
+        stopObservingLiveShopStatus()
         _portalSession.value = PortalSession.ShopSession(shop = shop, isAdminImpersonating = true)
     }
 
     fun exitImpersonationToAdmin() {
+        stopObservingLiveShopStatus()
         viewModelScope.launch {
             val admin = vaultDao.getAdminOnce()
             refreshAllShopStats()
@@ -456,6 +728,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logoutToLoginScreen() {
+        stopObservingLiveShopStatus()
         _portalSession.value = PortalSession.LoggedOut
     }
 
@@ -467,8 +740,8 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         onError: (String) -> Unit
     ) {
         val cleanEmail = newEmail.trim().lowercase()
-        if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-            onError("Enter a valid Gmail / Email address.")
+        if (cleanEmail != AUTHORIZED_OWNER_EMAIL) {
+            onError("Developer Admin email must stay $AUTHORIZED_OWNER_EMAIL.")
             return
         }
         if (newPassword.isNotBlank() && newPassword.length < 6) {
@@ -482,11 +755,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (!currentOk) {
                 onError("Current Admin password is incorrect.")
-                return@launch
-            }
-            val collision = vaultDao.findShopByEmail(cleanEmail)
-            if (collision != null) {
-                onError("That email is already assigned to shop ${collision.shopName}.")
                 return@launch
             }
             val (salt, hash) = if (newPassword.isNotBlank()) {
@@ -503,19 +771,19 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 updatedAt = System.currentTimeMillis()
             )
             vaultDao.upsertAdmin(updated)
-            val uid = currentCloudUid()
+            val uid = currentDeveloperCloudUid()
             val fs = app.firestore
             if (!uid.isNullOrBlank() && fs != null) {
                 launch { SyncManager.syncAdminProfileToFirestore(fs, uid, updated) }
             }
             _portalSession.value = PortalSession.SuperAdmin(updated.adminEmail)
-            _adminMessages.tryEmit("Admin credentials updated.")
+            _adminMessages.tryEmit("Developer Admin credentials updated.")
             onSuccess()
         }
     }
 
-    fun onCloudConnected(uid: String? = currentCloudUid()) {
-        val targetUid = uid?.takeIf { it.isNotBlank() } ?: currentCloudUid() ?: return
+    fun onCloudConnected(uid: String? = currentDeveloperCloudUid()) {
+        val targetUid = uid?.takeIf { it.isNotBlank() } ?: currentDeveloperCloudUid() ?: return
         val fs = app.firestore ?: return
         viewModelScope.launch {
             _isSyncingCloud.value = true
@@ -536,6 +804,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 if (localShops.isNotEmpty()) {
                     SyncManager.syncShopRegistryToFirestore(fs, targetUid, localShops)
                     for (shop in localShops) {
+                        SyncManager.syncShopDirectoryEntry(fs, targetUid, shop)
                         val db = ElectroPosDatabase.forShop(app, shop.dbName)
                         app.syncManagerForShop(db, shop).syncPendingToServer(
                             isOnline = app.connectivityObserver.isOnline.value,
@@ -549,11 +818,13 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 mergeCloudShopsIntoLocal(cloudShops)
                 for (cloudShop in cloudShops) {
                     val activeShop = vaultDao.getShopById(cloudShop.shopId) ?: cloudShop
+                    SyncManager.syncShopDirectoryEntry(fs, targetUid, activeShop)
                     val db = ElectroPosDatabase.forShop(app, activeShop.dbName)
                     app.syncManagerForShop(db, activeShop).pullFromCloudFirestore(targetUid)
                 }
-                refreshAllShopStats()
-                _adminMessages.tryEmit("Firestore database ready & synced (${maxOf(localShops.size, cloudShops.size)} shops).")
+                val finalShops = vaultDao.getShopsOnce()
+                refreshAllShopStats(finalShops)
+                _adminMessages.tryEmit("Published & synced ${finalShops.size} shops for multi-device login.")
             } finally {
                 _isSyncingCloud.value = false
             }
@@ -562,8 +833,8 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
     fun syncAllShopsToCloud(uid: String) {
         val fs = app.firestore
-        if (fs == null || uid.isBlank()) {
-            _adminMessages.tryEmit("Link Google Cloud Backup first to sync shops.")
+        if (fs == null || uid.isBlank() || !isDeveloperAuthValid()) {
+            _adminMessages.tryEmit("Connect developer Google ($AUTHORIZED_OWNER_EMAIL) first to sync shops.")
             return
         }
         viewModelScope.launch {
@@ -584,6 +855,11 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 var totalItemsSynced = 0
                 for (shop in shops) {
+                    SyncManager.syncShopDirectoryEntry(fs, uid, shop)
+                        .onFailure {
+                            _adminMessages.tryEmit("Directory sync error (${shop.shopName}): ${it.localizedMessage}")
+                            return@launch
+                        }
                     val db = ElectroPosDatabase.forShop(app, shop.dbName)
                     val sm = app.syncManagerForShop(db, shop)
                     val res = sm.syncPendingToServer(
@@ -594,7 +870,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                     totalItemsSynced += res.syncedCount
                 }
                 refreshAllShopStats(shops)
-                _adminMessages.tryEmit("Cloud synced Admin & ${shops.size} shops ($totalItemsSynced records).")
+                _adminMessages.tryEmit("Published ${shops.size} shops for all mobile logins ($totalItemsSynced records synced).")
             } finally {
                 _isSyncingCloud.value = false
             }
@@ -603,8 +879,8 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
     fun restoreAllShopsFromCloud(uid: String) {
         val fs = app.firestore
-        if (fs == null || uid.isBlank()) {
-            _adminMessages.tryEmit("Link Google Cloud Backup first to restore shops.")
+        if (fs == null || uid.isBlank() || !isDeveloperAuthValid()) {
+            _adminMessages.tryEmit("Connect developer Google ($AUTHORIZED_OWNER_EMAIL) first to restore shops.")
             return
         }
         viewModelScope.launch {
@@ -630,56 +906,13 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                         cloudShop
                     }
                     vaultDao.upsertShop(mergedShop)
+                    SyncManager.syncShopDirectoryEntry(fs, uid, mergedShop)
                     val db = ElectroPosDatabase.forShop(app, mergedShop.dbName)
                     val sm = app.syncManagerForShop(db, mergedShop)
                     restoredRecords += sm.pullFromCloudFirestore(uid).getOrDefault(0)
                 }
                 refreshAllShopStats()
-                _adminMessages.tryEmit("Restored ${cloudShops.size} shops and $restoredRecords records from Cloud.")
-            } finally {
-                _isSyncingCloud.value = false
-            }
-        }
-    }
-
-    fun restoreAdminFromCloudAccount(
-        uid: String,
-        googleEmail: String,
-        onSuccess: () -> Unit,
-        onError: (String) -> Unit
-    ) {
-        val cleanGoogle = googleEmail.trim().lowercase()
-        if (cleanGoogle != AUTHORIZED_OWNER_EMAIL) {
-            onError("Access denied: Google account must be $AUTHORIZED_OWNER_EMAIL.")
-            return
-        }
-        val fs = app.firestore
-        if (fs == null || uid.isBlank()) {
-            onError("Cloud Firestore is unavailable on this build.")
-            return
-        }
-        viewModelScope.launch {
-            _isSyncingCloud.value = true
-            try {
-                val cloudAdmin = SyncManager.pullAdminProfileFromFirestore(fs, uid).getOrElse { err ->
-                    onError("Failed to read Cloud Admin profile: ${err.localizedMessage}")
-                    return@launch
-                }
-                if (cloudAdmin == null) {
-                    onError("No Admin profile saved in Cloud yet for $AUTHORIZED_OWNER_EMAIL. Create your local password above first, then link Cloud Backup.")
-                    return@launch
-                }
-                vaultDao.upsertAdmin(cloudAdmin)
-                val cloudShops = SyncManager.pullShopRegistryFromFirestore(fs, uid).getOrElse { emptyList() }
-                mergeCloudShopsIntoLocal(cloudShops)
-                for (cloudShop in cloudShops) {
-                    val activeShop = vaultDao.getShopById(cloudShop.shopId) ?: cloudShop
-                    val db = ElectroPosDatabase.forShop(app, activeShop.dbName)
-                    app.syncManagerForShop(db, activeShop).pullFromCloudFirestore(uid)
-                }
-                refreshAllShopStats()
-                _portalSession.value = PortalSession.SuperAdmin(cloudAdmin.adminEmail)
-                onSuccess()
+                _adminMessages.tryEmit("Restored ${cloudShops.size} shops & $restoredRecords records from Cloud.")
             } finally {
                 _isSyncingCloud.value = false
             }

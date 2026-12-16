@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.local.*
 import com.example.ui.components.EmptyStateBanner
+import com.example.ui.components.PosSurfaceCard
 import com.example.ui.components.SyncBadge
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LossRed
@@ -94,9 +96,12 @@ fun CustomersScreen(
                         schedules.count { it.contractId == c.id && it.status != ScheduleStatus.PAID && it.dueDate < startToday }
                     }
 
-                    ElevatedCard(
+                    Card(
                         modifier = Modifier.fillMaxWidth().clickable { selectedCustomer = cust },
-                        shape = MaterialTheme.shapes.medium
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -121,7 +126,7 @@ fun CustomersScreen(
                                 Text("${cust.mobile} • ${cust.cnic.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
                                 Text(
                                     "${s.amountPaid}: ${FormatUtils.formatCurrency(totalPaid, currencySymbol)} | ${s.remainingBalance}: ${FormatUtils.formatCurrency(remaining, currencySymbol)}" +
-                                        if (overdueCount > 0) " • ! $overdueCount" else "",
+                                        if (overdueCount > 0) " • $overdueCount ${s.overdueOnly}" else "",
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                                     color = if (overdueCount > 0) LossRed else ProfitGreen
                                 )
@@ -293,7 +298,7 @@ fun ReturnsWarrantyScreen(
                 }
             }
             items(claims, key = { it.id }) { claim ->
-                ElevatedCard(shape = MaterialTheme.shapes.medium) {
+                PosSurfaceCard(shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("${s.returnTypeLabel(claim.claimType)} • ${claim.productName}", fontWeight = FontWeight.SemiBold)

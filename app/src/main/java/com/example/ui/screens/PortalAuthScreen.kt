@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -38,11 +37,11 @@ import com.example.R
 import com.example.admin.AdminUiState
 import com.example.admin.AdminViewModel
 import com.example.auth.onGoogleSignInClicked
+import com.example.auth.signOutGoogle
 import com.example.data.preferences.AppLanguage
 import com.example.ui.i18n.LanguageTogglePill
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.CobaltPrimary
-import com.example.ui.theme.TealSecondary
+import com.example.ui.theme.SkyBlueAccent
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 
@@ -53,10 +52,23 @@ fun PortalAuthScreen(
     currentLanguage: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
     isFirebaseConfigured: Boolean = false,
-    onLogin: (email: String, password: String, onError: (String) -> Unit) -> Unit,
+    onLogin: (
+        email: String,
+        password: String,
+        onError: (String) -> Unit,
+        onRequireDeveloperVerification: () -> Unit
+    ) -> Unit,
     onSetupAdmin: (email: String, password: String, confirmPassword: String, onError: (String) -> Unit) -> Unit,
-    onRestoreAdminFromCloud: (uid: String, googleEmail: String, onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit = { _, _, _, onErr ->
-        onErr("Cloud restore unavailable.")
+    onVerifyDeveloperAdmin: (
+        uid: String,
+        googleEmail: String,
+        newPassword: String,
+        confirmPassword: String,
+        onNeedPasswordSetup: () -> Unit,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) -> Unit = { _, _, _, _, _, _, onErr ->
+        onErr("Developer verification unavailable.")
     }
 ) {
     val s = LocalAppStrings.current
@@ -66,7 +78,7 @@ fun PortalAuthScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    var showAdminSetupDialog by remember { mutableStateOf(false) }
+    var showDeveloperAdminDialog by remember { mutableStateOf(false) }
     var logoTapCount by remember { mutableIntStateOf(0) }
 
     Box(
@@ -102,14 +114,14 @@ fun PortalAuthScreen(
                                 logoTapCount++
                                 if (logoTapCount >= 5) {
                                     logoTapCount = 0
-                                    showAdminSetupDialog = true
+                                    showDeveloperAdminDialog = true
                                 }
                             }
                         },
                         onLongClick = {
                             if (!uiState.hasAdminConfigured) {
                                 logoTapCount = 0
-                                showAdminSetupDialog = true
+                                showDeveloperAdminDialog = true
                             }
                         }
                     )
@@ -147,7 +159,7 @@ fun PortalAuthScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = TealSecondary)
+                        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = SkyBlueAccent)
                         Text(
                             text = s.shopOwner,
                             style = MaterialTheme.typography.titleMedium,
@@ -166,6 +178,7 @@ fun PortalAuthScreen(
                         leadingIcon = { Icon(Icons.Filled.Email, contentDescription = s.portalEmailLabel) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
+                        enabled = !uiState.isAuthenticating,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("portal_email_input")
@@ -193,6 +206,7 @@ fun PortalAuthScreen(
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
+                        enabled = !uiState.isAuthenticating,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("portal_password_input")
@@ -216,17 +230,30 @@ fun PortalAuthScreen(
                     Button(
                         onClick = {
                             errorMessage = null
-                            onLogin(email, password) { err ->
-                                errorMessage = err
-                            }
+                            onLogin(
+                                email,
+                                password,
+                                { err -> errorMessage = err },
+                                { showDeveloperAdminDialog = true }
+                            )
                         },
+                        enabled = !uiState.isAuthenticating,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
                             .testTag("portal_login_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
+                        if (uiState.isAuthenticating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        } else {
+                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Text(s.portalSignInBtn, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -234,26 +261,34 @@ fun PortalAuthScreen(
         }
     }
 
-    if (showAdminSetupDialog) {
-        FirstTimeAdminSetupDialog(
+    if (showDeveloperAdminDialog) {
+        DeveloperAdminAccessDialog(
             isFirebaseConfigured = isFirebaseConfigured,
-            onDismiss = { showAdminSetupDialog = false },
-            onSubmit = { adminEmail, pass, confirm, setErr ->
+            onDismiss = { showDeveloperAdminDialog = false },
+            onSetupOfflineFallback = { adminEmail, pass, confirm, setErr ->
                 onSetupAdmin(adminEmail, pass, confirm) { err ->
                     setErr(err)
                 }
             },
-            onRestoreFromCloud = onRestoreAdminFromCloud
+            onVerifyDeveloperAdmin = onVerifyDeveloperAdmin
         )
     }
 }
 
 @Composable
-private fun FirstTimeAdminSetupDialog(
+private fun DeveloperAdminAccessDialog(
     isFirebaseConfigured: Boolean,
     onDismiss: () -> Unit,
-    onSubmit: (email: String, password: String, confirmPassword: String, onError: (String) -> Unit) -> Unit,
-    onRestoreFromCloud: (uid: String, googleEmail: String, onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit
+    onSetupOfflineFallback: (email: String, password: String, confirmPassword: String, onError: (String) -> Unit) -> Unit,
+    onVerifyDeveloperAdmin: (
+        uid: String,
+        googleEmail: String,
+        newPassword: String,
+        confirmPassword: String,
+        onNeedPasswordSetup: () -> Unit,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) -> Unit
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
@@ -264,20 +299,56 @@ private fun FirstTimeAdminSetupDialog(
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var isRestoringCloud by remember { mutableStateOf(false) }
+    var isVerifying by remember { mutableStateOf(false) }
+    var verifiedDevUid by remember { mutableStateOf<String?>(null) }
+    var needsPasswordSetup by remember { mutableStateOf(!isFirebaseConfigured) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    fun triggerCloudVerify(uid: String, gEmail: String) {
+        if (!gEmail.trim().equals(adminEmail, ignoreCase = true)) {
+            isVerifying = false
+            signOutGoogle(credentialManager, scope)
+            errorMsg = "Access denied: Only developer Google account ($adminEmail) can open Super Admin."
+            return
+        }
+        verifiedDevUid = uid
+        onVerifyDeveloperAdmin(
+            uid,
+            gEmail,
+            password,
+            confirmPassword,
+            {
+                isVerifying = false
+                needsPasswordSetup = true
+            },
+            {
+                isVerifying = false
+                onDismiss()
+            },
+            { err ->
+                isVerifying = false
+                errorMsg = err
+            }
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(s.portalAdminSetupTitle) },
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.AdminPanelSettings,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = { Text(s.developerAdminDialogTitle) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = s.portalAdminSetupDesc,
+                    text = s.developerAdminDialogDesc,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -287,48 +358,113 @@ private fun FirstTimeAdminSetupDialog(
                     readOnly = true,
                     enabled = false,
                     label = { Text(s.portalEmailLabel) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("admin_setup_email_input")
                 )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        errorMsg = null
-                    },
-                    label = { Text(s.portalPasswordLabel) },
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }) {
-                            Icon(
-                                imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = s.portalPasswordLabel
+
+                if (isFirebaseConfigured && verifiedDevUid == null) {
+                    Button(
+                        onClick = {
+                            errorMsg = null
+                            isVerifying = true
+                            val current = runCatching { Firebase.auth.currentUser }.getOrNull()
+                            if (current != null && current.email.orEmpty().trim().equals(adminEmail, ignoreCase = true)) {
+                                triggerCloudVerify(current.uid, current.email.orEmpty())
+                            } else {
+                                if (current != null) {
+                                    signOutGoogle(credentialManager, scope)
+                                }
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = {
+                                        val user = runCatching { Firebase.auth.currentUser }.getOrNull()
+                                        if (user == null) {
+                                            isVerifying = false
+                                            errorMsg = "Google verification failed."
+                                        } else {
+                                            triggerCloudVerify(user.uid, user.email.orEmpty())
+                                        }
+                                    },
+                                    onAuthError = {
+                                        isVerifying = false
+                                        errorMsg = it
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = { isVerifying = false }
+                                )
+                            }
+                        },
+                        enabled = !isVerifying,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("developer_verify_google_button")
+                    ) {
+                        if (isVerifying) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
                             )
+                            Spacer(Modifier.width(8.dp))
+                        } else {
+                            Icon(Icons.Filled.VerifiedUser, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
                         }
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_setup_password_input")
-                )
-                OutlinedTextField(
-                    value = confirmPassword,
-                    onValueChange = {
-                        confirmPassword = it
-                        errorMsg = null
-                    },
-                    label = { Text(s.portalConfirmPasswordLabel) },
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_setup_confirm_input")
-                )
+                        Text(s.developerVerifyGoogleBtn)
+                    }
+                }
+
+                if (needsPasswordSetup) {
+                    Text(
+                        text = s.developerSetBackupPassHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            errorMsg = null
+                        },
+                        label = { Text(s.portalPasswordLabel) },
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { showPassword = !showPassword },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = s.portalPasswordLabel
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_setup_password_input")
+                    )
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = {
+                            confirmPassword = it
+                            errorMsg = null
+                        },
+                        label = { Text(s.portalConfirmPasswordLabel) },
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_setup_confirm_input")
+                    )
+                }
+
                 if (!errorMsg.isNullOrBlank()) {
                     Text(
                         text = errorMsg!!,
@@ -336,89 +472,29 @@ private fun FirstTimeAdminSetupDialog(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                if (isFirebaseConfigured) {
-                    HorizontalDivider()
-                    OutlinedButton(
-                        onClick = {
-                            errorMsg = null
-                            isRestoringCloud = true
-                            val current = runCatching { Firebase.auth.currentUser }.getOrNull()
-                            if (current != null) {
-                                onRestoreFromCloud(
-                                    current.uid,
-                                    current.email.orEmpty(),
-                                    {
-                                        isRestoringCloud = false
-                                        onDismiss()
-                                    },
-                                    { err ->
-                                        isRestoringCloud = false
-                                        errorMsg = err
-                                    }
-                                )
-                            } else {
-                                onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = {
-                                        val user = runCatching { Firebase.auth.currentUser }.getOrNull()
-                                        if (user == null) {
-                                            isRestoringCloud = false
-                                            errorMsg = "Google authentication failed."
-                                        } else {
-                                            onRestoreFromCloud(
-                                                user.uid,
-                                                user.email.orEmpty(),
-                                                {
-                                                    isRestoringCloud = false
-                                                    onDismiss()
-                                                },
-                                                { err ->
-                                                    isRestoringCloud = false
-                                                    errorMsg = err
-                                                }
-                                            )
-                                        }
-                                    },
-                                    onAuthError = {
-                                        isRestoringCloud = false
-                                        errorMsg = it
-                                    },
-                                    scope = scope,
-                                    onAuthCancelled = { isRestoringCloud = false }
-                                )
-                            }
-                        },
-                        enabled = !isRestoringCloud,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("admin_cloud_restore_button")
-                    ) {
-                        if (isRestoringCloud) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                        } else {
-                            Icon(Icons.Filled.CloudDownload, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(s.adminRestoreShopsBtn)
-                    }
-                }
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    onSubmit(adminEmail, password, confirmPassword) { err ->
-                        errorMsg = err
-                    }
-                },
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("create_admin_submit_button")
-            ) {
-                Text(s.portalCreateAdminBtn)
+            if (needsPasswordSetup) {
+                Button(
+                    onClick = {
+                        val uid = verifiedDevUid
+                        if (isFirebaseConfigured && uid != null) {
+                            isVerifying = true
+                            triggerCloudVerify(uid, adminEmail)
+                        } else {
+                            onSetupOfflineFallback(adminEmail, password, confirmPassword) { err ->
+                                errorMsg = err
+                            }
+                        }
+                    },
+                    enabled = !isVerifying,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("create_admin_submit_button")
+                ) {
+                    Text(s.portalCreateAdminBtn)
+                }
             }
         },
         dismissButton = {
