@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   build-apk:
@@ -162,4 +164,40 @@ jobs:
             --target "${{ github.sha }}" \
             --title "ElectroPOS APK ($TAG)" \
             --notes "Installable ElectroPOS Android APK built automatically via GitHub Actions (Run #${{ github.run_number }})."
+
+      - name: Prepare Chrome Download Website
+        env:
+          APP_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p pages_dist
+          cp ElectroPOS.apk pages_dist/ElectroPOS.apk
+          python3 - << 'PY'
+          import os
+          with open("web/index.html", "r", encoding="utf-8") as f:
+              html = f.read()
+          version = "1.0." + os.environ.get("APP_RUN_NUMBER", "1")
+          repo = os.environ.get("GITHUB_REPO", "")
+          html = html.replace("__APP_VERSION__", version).replace("__GITHUB_REPO__", repo)
+          with open("pages_dist/index.html", "w", encoding="utf-8") as f:
+              f.write(html)
+          PY
+
+      - name: Upload Chrome Download Site Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages_dist
+
+  deploy-download-page:
+    if: success()
+    needs: build-apk
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy Download Page to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
 
