@@ -13,6 +13,8 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    outputs:
+      pages_ready: ${{ steps.setup-pages.outputs.base_url != '' && 'true' || 'false' }}
 
     steps:
       - name: Checkout repository
@@ -165,7 +167,15 @@ jobs:
             --title "ElectroPOS APK ($TAG)" \
             --notes "Installable ElectroPOS Android APK built automatically via GitHub Actions (Run #${{ github.run_number }})."
 
+      - name: Setup GitHub Pages
+        id: setup-pages
+        continue-on-error: true
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
       - name: Prepare Chrome Download Website
+        if: steps.setup-pages.outcome == 'success'
         env:
           APP_RUN_NUMBER: ${{ github.run_number }}
           GITHUB_REPO: ${{ github.repository }}
@@ -184,12 +194,18 @@ jobs:
           PY
 
       - name: Upload Chrome Download Site Artifact
+        if: steps.setup-pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:
           path: pages_dist
 
+      - name: Pages Enablement Notice
+        if: steps.setup-pages.outcome != 'success'
+        run: |
+          echo "::notice::GitHub Pages is not enabled for this repository yet. Enable Settings -> Pages -> Source: GitHub Actions (requires a Public repo on GitHub Free, or host web/index.html + ElectroPOS.apk on Firebase Hosting)."
+
   deploy-download-page:
-    if: success()
+    if: success() && needs.build-apk.outputs.pages_ready == 'true'
     needs: build-apk
     continue-on-error: true
     environment:
