@@ -289,11 +289,6 @@
               </svg>
               Download ElectroPOS APK
             </a>
-            <div>
-              <a class="btn-secondary" id="mirror-link" href="https://github.com/__GITHUB_REPO__/releases/latest/download/ElectroPOS.apk">
-                Mirror Download (GitHub Release)
-              </a>
-            </div>
           </div>
         </div>
       </section>
@@ -357,10 +352,6 @@
       var versionPill = document.getElementById("version-pill");
       if (versionPill && versionPill.textContent.indexOf("__APP_VERSION__") !== -1) {
         versionPill.textContent = "Latest Release APK";
-      }
-      var mirror = document.getElementById("mirror-link");
-      if (mirror && mirror.getAttribute("href").indexOf("__GITHUB_REPO__") !== -1) {
-        mirror.style.display = "none";
       }
     })();
   </script>

@@ -17,3 +17,6 @@ local.properties
 .env
 debug.keystore
 *-debug.log
+hosting_dist/
+pages_dist/
+ElectroPOS.apk
