@@ -111,7 +111,7 @@ class SyncManager(
                     return@withContext SyncSummary(
                         totalPending,
                         0,
-                        "Connect Google Cloud Backup in Settings to sync $totalPending pending records."
+                        "Saved safely on phone! Connect Google in More → Settings → Cloud Backup to sync $totalPending records online."
                     )
                 }
                 return@withContext syncToFirestoreInternal(

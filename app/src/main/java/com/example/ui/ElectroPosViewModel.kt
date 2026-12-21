@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.*
 import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.AppPreferences
+import com.example.data.preferences.BusinessDaySession
 import com.example.data.preferences.BusinessSettings
 import com.example.data.repository.CartItem
 import com.example.data.repository.InstallmentPlanInput
@@ -51,6 +52,19 @@ data class DashboardMetrics(
     val availableCashBalance: Double = 0.0,
     val cashReceivedInPeriod: Double = 0.0,
     val installmentCollectedInPeriod: Double = 0.0,
+    val todayDateKey: String = BusinessDaySession.todayDateKey(),
+    val isDayOpen: Boolean = false,
+    val todayOpeningCash: Double = 0.0,
+    val todayCashSalesReceived: Double = 0.0,
+    val todayInstallmentDownCash: Double = 0.0,
+    val todayInstallmentPaymentsCash: Double = 0.0,
+    val todayInstallmentPaymentsTotal: Double = 0.0,
+    val todayExpensesCash: Double = 0.0,
+    val todayExpensesTotal: Double = 0.0,
+    val todaySupplierPayCash: Double = 0.0,
+    val todayPurchasePaidCash: Double = 0.0,
+    val todayDigitalReceived: Double = 0.0,
+    val todayExpectedDrawerCash: Double = 0.0,
     val chartBars: List<ChartBarPoint> = emptyList()
 )
 
@@ -62,6 +76,7 @@ data class ChartBarPoint(
 
 data class PosMainState(
     val settings: BusinessSettings = BusinessSettings(),
+    val isSettingsLoaded: Boolean = false,
     val isOnline: Boolean = true,
     val firebaseUid: String = "",
     val googleEmail: String = "",
@@ -117,8 +132,10 @@ class ElectroPosViewModel(
     private val _lastInstallmentReceipt = MutableStateFlow<Pair<InstallmentContractEntity, InstallmentPaymentEntity>?>(null)
     val lastInstallmentReceipt: StateFlow<Pair<InstallmentContractEntity, InstallmentPaymentEntity>?> = _lastInstallmentReceipt.asStateFlow()
 
+    private val _settingsLoaded = MutableStateFlow(false)
+
     private val coreStreams = combine(
-        prefs.settingsFlow,
+        prefs.settingsFlow.onEach { _settingsLoaded.value = true },
         connectivity.isOnline,
         _pendingCount,
         _syncMessage,
@@ -169,6 +186,7 @@ class ElectroPosViewModel(
         val activeUser = core.users.firstOrNull { it.id == core.settings.activeUserId && it.isActive }
         PosMainState(
             settings = core.settings,
+            isSettingsLoaded = _settingsLoaded.value,
             isOnline = core.online,
             firebaseUid = ui.uid,
             googleEmail = ui.email,
@@ -699,9 +717,76 @@ class ElectroPosViewModel(
         viewModelScope.launch {
             repo.loadSampleElectronicsCatalog(uiState.value.activeUser).onSuccess { count ->
                 refreshPendingSyncCount(autoSync = true)
-                if (count > 0) emitMessage("Loaded $count electronics products & opening register float.")
+                if (count > 0) emitMessage("Loaded $count sample electronics products.")
                 else emitMessage("Catalog already has products.")
             }
+        }
+    }
+
+    fun openTodayRegister(openingCash: Double) {
+        if (openingCash < 0.0) {
+            emitMessage("Opening cash cannot be negative.")
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val todayKey = BusinessDaySession.todayDateKey(now)
+            val session = BusinessDaySession(
+                dateKey = todayKey,
+                openingCash = openingCash,
+                openedAt = now,
+                isClosed = false
+            )
+            prefs.openBusinessDay(session)
+            val curr = uiState.value.settings.currencySymbol
+            emitMessage("Day opened with ${FormatUtils.formatCurrency(openingCash, curr)} cash.")
+        }
+    }
+
+    fun closeTodayRegister(
+        countedCash: Double,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val currentState = uiState.value
+            val m = computeDashboard(currentState)
+            val activeSession = currentState.settings.openDaySession?.takeIf {
+                !it.isClosed && it.dateKey == m.todayDateKey
+            }
+            if (activeSession == null) {
+                onError("No open day session found for today.")
+                return@launch
+            }
+            val expected = m.todayExpectedDrawerCash
+            val diff = countedCash - expected
+            val curr = currentState.settings.currencySymbol
+            if (kotlin.math.abs(diff) >= 0.01) {
+                val msg = if (diff < 0) {
+                    "Short by ${FormatUtils.formatCurrency(-diff, curr)}. Exact drawer match required to close or logout."
+                } else {
+                    "Extra by ${FormatUtils.formatCurrency(diff, curr)}. Exact drawer match required to close or logout."
+                }
+                onError(msg)
+                return@launch
+            }
+            val closed = activeSession.copy(
+                isClosed = true,
+                closingCash = countedCash,
+                expectedCash = expected,
+                cashSales = m.todayCashSalesReceived,
+                installmentDownCash = m.todayInstallmentDownCash,
+                installmentPaymentsCash = m.todayInstallmentPaymentsCash,
+                expensesCash = m.todayExpensesCash,
+                supplierPaidCash = m.todaySupplierPayCash + m.todayPurchasePaidCash,
+                totalSales = m.todayTotalSales,
+                totalExpenses = m.todayExpensesTotal,
+                digitalReceived = m.todayDigitalReceived,
+                closedAt = System.currentTimeMillis()
+            )
+            prefs.closeBusinessDay(closed)
+            emitMessage("Day closed cleanly (${FormatUtils.formatCurrency(countedCash, curr)} matched).")
+            onSuccess()
         }
     }
 
@@ -767,6 +852,48 @@ class ElectroPosViewModel(
             )
         }
 
+        val todayKey = BusinessDaySession.todayDateKey(now)
+        val activeDay = state.settings.openDaySession?.takeIf { !it.isClosed && it.dateKey == todayKey }
+        val todayOpeningCash = activeDay?.openingCash ?: 0.0
+        val todayExpenses = state.expenses.filter { it.expenseDate >= startToday }
+        val todayPayments = state.installmentPayments.filter { it.paymentDate >= startToday }
+        val todayPurchases = state.purchases.filter { it.purchaseDate >= startToday }
+        val todaySupplierPayments = state.supplierPayments.filter { it.paymentDate >= startToday }
+
+        val todayCashSalesReceived = todaySales
+            .filter { it.saleType == SaleType.CASH && it.paymentMethod == PaymentMethod.CASH }
+            .sumOf { it.paidAmount }
+        val todayInstallmentDownCash = todaySales
+            .filter { it.saleType == SaleType.INSTALLMENT && it.paymentMethod == PaymentMethod.CASH }
+            .sumOf { it.paidAmount }
+        val todayInstallmentPaymentsCash = todayPayments
+            .filter { it.paymentMethod == PaymentMethod.CASH }
+            .sumOf { it.amountPaid + it.lateFeePaid }
+        val todayInstallmentPaymentsTotal = todayPayments.sumOf { it.amountPaid + it.lateFeePaid }
+        val todayExpensesCash = todayExpenses
+            .filter { it.paymentMethod == PaymentMethod.CASH }
+            .sumOf { it.amount }
+        val todayExpensesTotal = todayExpenses.sumOf { it.amount }
+        val todaySupplierPayCash = todaySupplierPayments
+            .filter { it.paymentMethod == PaymentMethod.CASH }
+            .sumOf { it.amount }
+        val todayPurchasePaidCash = todayPurchases
+            .filter { it.paymentMethod == PaymentMethod.CASH }
+            .sumOf { it.paidAmount }
+        val todayDigitalReceived = todaySales
+            .filter { it.paymentMethod != PaymentMethod.CASH }
+            .sumOf { it.paidAmount } +
+            todayPayments
+                .filter { it.paymentMethod != PaymentMethod.CASH }
+                .sumOf { it.amountPaid + it.lateFeePaid }
+        val todayExpectedDrawerCash = todayOpeningCash +
+            todayCashSalesReceived +
+            todayInstallmentDownCash +
+            todayInstallmentPaymentsCash -
+            todayExpensesCash -
+            todaySupplierPayCash -
+            todayPurchasePaidCash
+
         return DashboardMetrics(
             totalProducts = state.products.size,
             totalStockQty = state.products.sumOf { it.stockQty },
@@ -788,6 +915,19 @@ class ElectroPosViewModel(
             availableCashBalance = cashIn - cashOut,
             cashReceivedInPeriod = cashReceivedPeriod,
             installmentCollectedInPeriod = periodPayments.sumOf { it.amountPaid },
+            todayDateKey = todayKey,
+            isDayOpen = activeDay != null,
+            todayOpeningCash = todayOpeningCash,
+            todayCashSalesReceived = todayCashSalesReceived,
+            todayInstallmentDownCash = todayInstallmentDownCash,
+            todayInstallmentPaymentsCash = todayInstallmentPaymentsCash,
+            todayInstallmentPaymentsTotal = todayInstallmentPaymentsTotal,
+            todayExpensesCash = todayExpensesCash,
+            todayExpensesTotal = todayExpensesTotal,
+            todaySupplierPayCash = todaySupplierPayCash,
+            todayPurchasePaidCash = todayPurchasePaidCash,
+            todayDigitalReceived = todayDigitalReceived,
+            todayExpectedDrawerCash = todayExpectedDrawerCash,
             chartBars = chartBars
         )
     }

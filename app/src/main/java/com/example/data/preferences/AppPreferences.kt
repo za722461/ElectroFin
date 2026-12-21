@@ -38,7 +38,9 @@ data class BusinessSettings(
     val syncAuthToken: String = "",
     val autoSyncEnabled: Boolean = true,
     val agreementTerms: String = DEFAULT_AGREEMENT_TERMS,
-    val activeUserId: Long = -1L
+    val activeUserId: Long = -1L,
+    val openDaySession: BusinessDaySession? = null,
+    val dayHistory: List<BusinessDaySession> = emptyList()
 ) {
     companion object {
         const val DEFAULT_AGREEMENT_TERMS =
@@ -77,6 +79,8 @@ class AppPreferences private constructor(
         val AUTO_SYNC = booleanPreferencesKey("auto_sync")
         val AGREEMENT_TERMS = stringPreferencesKey("agreement_terms")
         val ACTIVE_USER_ID = longPreferencesKey("active_user_id")
+        val OPEN_DAY_SESSION = stringPreferencesKey("open_day_session_json")
+        val DAY_HISTORY = stringPreferencesKey("day_history_json")
     }
 
     val settingsFlow: Flow<BusinessSettings> = store.data.map { prefs ->
@@ -97,7 +101,9 @@ class AppPreferences private constructor(
             syncAuthToken = prefs[Keys.SYNC_AUTH_TOKEN] ?: "",
             autoSyncEnabled = prefs[Keys.AUTO_SYNC] ?: true,
             agreementTerms = prefs[Keys.AGREEMENT_TERMS] ?: BusinessSettings.DEFAULT_AGREEMENT_TERMS,
-            activeUserId = prefs[Keys.ACTIVE_USER_ID] ?: -1L
+            activeUserId = prefs[Keys.ACTIVE_USER_ID] ?: -1L,
+            openDaySession = BusinessDaySession.fromJsonString(prefs[Keys.OPEN_DAY_SESSION]),
+            dayHistory = BusinessDaySession.historyFromJsonString(prefs[Keys.DAY_HISTORY])
         )
     }
 
@@ -145,6 +151,23 @@ class AppPreferences private constructor(
 
     suspend fun setActiveUserId(userId: Long) {
         store.edit { it[Keys.ACTIVE_USER_ID] = userId }
+    }
+
+    suspend fun openBusinessDay(session: BusinessDaySession) {
+        store.edit { prefs ->
+            prefs[Keys.OPEN_DAY_SESSION] = session.toJson().toString()
+        }
+    }
+
+    suspend fun closeBusinessDay(closedSession: BusinessDaySession) {
+        store.edit { prefs ->
+            val currentHistory = BusinessDaySession.historyFromJsonString(prefs[Keys.DAY_HISTORY])
+            val updated = listOf(closedSession) + currentHistory.filterNot {
+                it.dateKey == closedSession.dateKey && it.openedAt == closedSession.openedAt
+            }
+            prefs[Keys.OPEN_DAY_SESSION] = ""
+            prefs[Keys.DAY_HISTORY] = BusinessDaySession.historyToJsonString(updated)
+        }
     }
 
     companion object {

@@ -48,7 +48,10 @@ fun DashboardScreen(
     subscriptionInfo: ShopSubscriptionInfo? = null,
     onSelectPeriod: (DashboardPeriod) -> Unit,
     onNavigateRoute: (String) -> Unit,
-    onLoadSampleCatalog: () -> Unit
+    onLoadSampleCatalog: () -> Unit,
+    onOpenDayClick: () -> Unit = {},
+    onCloseDayClick: () -> Unit = {},
+    onOpenDayHistory: () -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val canSeeFinancials = activeUser?.role?.canViewFinancials != false
@@ -93,20 +96,30 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                s.availableCashBalance,
+                                text = "Today's Drawer Cash",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.White.copy(alpha = 0.8f)
+                                color = Color.White.copy(alpha = 0.82f)
                             )
                             Text(
                                 text = if (canSeeFinancials) {
-                                    FormatUtils.formatCurrency(metrics.availableCashBalance, currencySymbol)
+                                    FormatUtils.formatCurrency(metrics.todayExpectedDrawerCash, currencySymbol)
                                 } else s.restricted,
                                 style = MaterialTheme.typography.displaySmall.copy(fontFamily = MonoFontFamily),
-                                color = Color.White
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            if (canSeeFinancials && metrics.todayDigitalReceived > 0.0) {
+                                Text(
+                                    text = "Digital / Bank: ${FormatUtils.formatCurrency(metrics.todayDigitalReceived, currencySymbol)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                                    color = SkyBlueBright
+                                )
+                            }
                         }
+                        Spacer(Modifier.width(8.dp))
                         FilledTonalButton(
                             onClick = { onNavigateRoute("pos") },
                             colors = ButtonDefaults.filledTonalButtonColors(
@@ -127,33 +140,127 @@ fun DashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
-                            Text(s.todaysSales, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Opening", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f))
                             Text(
-                                FormatUtils.formatCurrency(metrics.todayTotalSales, currencySymbol),
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
-                                color = Color.White
+                                text = if (canSeeFinancials) FormatUtils.formatCurrency(metrics.todayOpeningCash, currencySymbol) else "-",
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Column {
-                            Text(s.cashSales, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(s.todaysSales, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f))
                             Text(
-                                FormatUtils.formatCurrency(metrics.todayCashSales, currencySymbol),
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
-                                color = SkyBlueBright
+                                text = FormatUtils.formatCurrency(metrics.todayTotalSales, currencySymbol),
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
+                                color = SkyBlueBright,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(s.installments, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("EMI Collected", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f))
                             Text(
-                                FormatUtils.formatCurrency(metrics.todayInstallmentSales, currencySymbol),
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
-                                color = AmberAccent
+                                text = FormatUtils.formatCurrency(metrics.todayInstallmentPaymentsTotal, currencySymbol),
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
+                                color = AmberAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Expenses", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f))
+                            Text(
+                                text = if (canSeeFinancials) FormatUtils.formatCurrency(metrics.todayExpensesTotal, currencySymbol) else "-",
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
+                                color = Color(0xFFFFB4AB),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
             }
+            }
+        }
+
+        // Daily Cash Register Strip (Open Day / Close Day / History)
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = if (metrics.isDayOpen) ProfitGreen.copy(alpha = 0.10f) else WarningAmberContainer,
+                border = BorderStroke(
+                    1.dp,
+                    if (metrics.isDayOpen) ProfitGreen.copy(alpha = 0.35f) else WarningAmber.copy(alpha = 0.4f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("dashboard_day_register_bar")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (metrics.isDayOpen) Icons.Filled.LockOpen else Icons.Filled.LockClock,
+                        contentDescription = if (metrics.isDayOpen) "Day Open" else "Day Not Open",
+                        tint = if (metrics.isDayOpen) ProfitGreen else WarningAmber,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (metrics.isDayOpen) "Day Open" else "Day Not Opened",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (metrics.isDayOpen) ProfitGreen else WarningAmber
+                        )
+                        Text(
+                            text = com.example.data.preferences.BusinessDaySession.formatDisplayDate(metrics.todayDateKey),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenDayHistory,
+                        modifier = Modifier.testTag("day_history_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.History,
+                            contentDescription = "Daily History",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (metrics.isDayOpen) {
+                        OutlinedButton(
+                            onClick = onCloseDayClick,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("dashboard_close_day_btn")
+                        ) {
+                            Text("Close Day")
+                        }
+                    } else {
+                        Button(
+                            onClick = onOpenDayClick,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("dashboard_open_day_btn")
+                        ) {
+                            Text("Open Day")
+                        }
+                    }
+                }
             }
         }
 

@@ -1012,17 +1012,6 @@ class PosRepository(private val db: ElectroPosDatabase) {
             )
         )
         samples.forEach { productDao.insert(it) }
-        accountingDao.insertCashbook(
-            CashbookEntryEntity(
-                type = CashbookType.CASH_IN,
-                category = CashbookCategory.OPENING_BALANCE,
-                debitAccount = "Cash Register",
-                creditAccount = "Owner Capital",
-                amount = 500000.0,
-                description = "Initial store cash register float",
-                createdBy = actor?.fullName ?: "Owner"
-            )
-        )
         logAudit(actor, "LOAD_CATALOG", "Settings", "Loaded ${samples.size} sample electronics items (Supplier #$supplierId)")
         samples.size
     }

@@ -393,6 +393,21 @@ private fun MainAppShell(
     var preselectedInstallmentProductId by remember { mutableStateOf<Long?>(null) }
     var installmentLaunchKey by remember { mutableIntStateOf(0) }
     var showSessionOptionsDialog by remember { mutableStateOf(false) }
+    var showManualOpenDayDialog by remember { mutableStateOf(false) }
+    var showCloseDayDialog by remember { mutableStateOf(false) }
+    var closeDayThenLogout by remember { mutableStateOf(false) }
+    var showDayHistoryDialog by remember { mutableStateOf(false) }
+
+    fun requestShopSignOut() {
+        if (isAdminImpersonating) {
+            onBackToAdmin()
+        } else if (metrics.isDayOpen) {
+            closeDayThenLogout = true
+            showCloseDayDialog = true
+        } else {
+            onSignOutShop()
+        }
+    }
 
     val primaryTabs = remember(s) {
         listOf(
@@ -610,7 +625,13 @@ private fun MainAppShell(
                             subscriptionInfo = subInfo,
                             onSelectPeriod = { viewModel.setDashboardPeriod(it) },
                             onNavigateRoute = { navigateTo(it) },
-                            onLoadSampleCatalog = { viewModel.loadSampleCatalog() }
+                            onLoadSampleCatalog = { viewModel.loadSampleCatalog() },
+                            onOpenDayClick = { showManualOpenDayDialog = true },
+                            onCloseDayClick = {
+                                closeDayThenLogout = false
+                                showCloseDayDialog = true
+                            },
+                            onOpenDayHistory = { showDayHistoryDialog = true }
                         )
                     }
                     composable(AppRoutes.POS) {
@@ -778,7 +799,7 @@ private fun MainAppShell(
                             onTriggerSync = { viewModel.triggerSync() },
                             onPullFromCloud = { viewModel.pullFromCloud() },
                             onSignOutGoogle = {
-                                if (isAdminImpersonating) onBackToAdmin() else onSignOutShop()
+                                requestShopSignOut()
                             },
                             onUpdateOwnerPin = { pin -> viewModel.updateOwnerPin(pin) },
                             onLoadSampleCatalog = { viewModel.loadSampleCatalog() },
@@ -847,7 +868,7 @@ private fun MainAppShell(
                     OutlinedButton(
                         onClick = {
                             showSessionOptionsDialog = false
-                            onSignOutShop()
+                            requestShopSignOut()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -868,6 +889,52 @@ private fun MainAppShell(
                     Text(s.cancel)
                 }
             }
+        )
+    }
+
+    val shouldForceOpenDay = state.isSettingsLoaded && !isAdminImpersonating && !metrics.isDayOpen
+    if (shouldForceOpenDay || showManualOpenDayDialog) {
+        OpenDayDialog(
+            dateKey = metrics.todayDateKey,
+            currencySymbol = state.settings.currencySymbol,
+            allowDismiss = !shouldForceOpenDay,
+            onDismiss = { showManualOpenDayDialog = false },
+            onOpenDay = { amount ->
+                showManualOpenDayDialog = false
+                viewModel.openTodayRegister(amount)
+            }
+        )
+    }
+
+    if (showCloseDayDialog) {
+        CloseDayDialog(
+            metrics = metrics,
+            currencySymbol = state.settings.currencySymbol,
+            isLogoutFlow = closeDayThenLogout,
+            onDismiss = {
+                showCloseDayDialog = false
+                closeDayThenLogout = false
+            },
+            onCloseDay = { counted, onErr ->
+                viewModel.closeTodayRegister(
+                    countedCash = counted,
+                    onSuccess = {
+                        val logoutAfter = closeDayThenLogout
+                        showCloseDayDialog = false
+                        closeDayThenLogout = false
+                        if (logoutAfter) onSignOutShop()
+                    },
+                    onError = onErr
+                )
+            }
+        )
+    }
+
+    if (showDayHistoryDialog) {
+        DayHistoryDialog(
+            history = state.settings.dayHistory,
+            currencySymbol = state.settings.currencySymbol,
+            onDismiss = { showDayHistoryDialog = false }
         )
     }
 }

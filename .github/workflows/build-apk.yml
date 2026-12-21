@@ -154,7 +154,6 @@ jobs:
           if-no-files-found: error
 
       - name: Publish APK to GitHub Releases
-        id: publish-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -163,7 +162,12 @@ jobs:
             --target "${{ github.sha }}" \
             --title "ElectroPOS APK ($TAG)" \
             --notes "Installable ElectroPOS Android APK built automatically via GitHub Actions (Run #${{ github.run_number }})."
-          echo "apk_url=https://github.com/${{ github.repository }}/releases/download/$TAG/ElectroPOS.apk" >> "$GITHUB_OUTPUT"
+
+  deploy-web-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
 
       - name: Check Firebase Hosting Secret
         id: check-firebase-hosting
@@ -181,45 +185,45 @@ jobs:
                   f.write(f"enabled={'true' if val else 'false'}\n")
 
           if not raw:
-              print("::notice::Add GitHub Secret FIREBASE_SERVICE_ACCOUNT to publish ElectroPOS.apk live on https://gen-lang-client-0906948995.web.app")
+              print("::error::GitHub Secret FIREBASE_SERVICE_ACCOUNT is missing. Web Admin Panel cannot deploy without it.")
               set_enabled(False)
-              raise SystemExit(0)
+              raise SystemExit(1)
 
           try:
-              data = json.loads(raw)
+              data = json.loads(raw, strict=False)
           except Exception:
-              print("::error::FIREBASE_SERVICE_ACCOUNT is not valid JSON. Copy the entire contents of the Firebase Admin SDK service account key file (gen-lang-client-0906948995-firebase-adminsdk-*.json).")
+              print("::error::FIREBASE_SERVICE_ACCOUNT is not valid JSON. Paste the full contents of gen-lang-client-0906948995-firebase-adminsdk-*.json.")
               set_enabled(False)
-              raise SystemExit(0)
+              raise SystemExit(1)
 
           if isinstance(data, str):
               try:
-                  data = json.loads(data.strip())
+                  data = json.loads(data.strip(), strict=False)
               except Exception:
                   pass
 
           if not isinstance(data, dict):
               print("::error::FIREBASE_SERVICE_ACCOUNT must be a JSON object from Firebase Admin SDK -> Generate new private key.")
               set_enabled(False)
-              raise SystemExit(0)
+              raise SystemExit(1)
 
           if "project_info" in data and "client_email" not in data:
-              print("::error::Wrong file pasted into FIREBASE_SERVICE_ACCOUNT: this looks like google-services.json (Android client config). Download the Service Account private key from Firebase Console -> Project settings -> Service accounts -> Generate new private key.")
+              print("::error::Wrong file pasted into FIREBASE_SERVICE_ACCOUNT (looks like google-services.json). Use Firebase Console -> Project settings -> Service accounts -> Generate new private key.")
               set_enabled(False)
-              raise SystemExit(0)
+              raise SystemExit(1)
 
           missing = [k for k in ("client_email", "private_key") if not data.get(k)]
           if data.get("type") != "service_account" or missing:
               missing_txt = ", ".join(missing) if missing else "type='service_account'"
-              print(f"::error::FIREBASE_SERVICE_ACCOUNT is missing required Service Account fields ({missing_txt}). Download the private key JSON from Firebase Console -> Project settings -> Service accounts -> Generate new private key.")
+              print(f"::error::FIREBASE_SERVICE_ACCOUNT is missing required fields ({missing_txt}).")
               set_enabled(False)
-              raise SystemExit(0)
+              raise SystemExit(1)
 
           project_id = data.get("project_id", "")
           if project_id and project_id != "gen-lang-client-0906948995":
               print(f"::warning::FIREBASE_SERVICE_ACCOUNT project_id ({project_id}) does not match gen-lang-client-0906948995.")
 
-          print("Valid Firebase Service Account JSON detected. Proceeding with Firebase Hosting deploy.")
+          print("Valid Firebase Service Account JSON detected. Deploying Web Admin & Download Page...")
           set_enabled(True)
           PY
 
@@ -227,7 +231,7 @@ jobs:
         if: steps.check-firebase-hosting.outputs.enabled == 'true'
         env:
           APP_RUN_NUMBER: ${{ github.run_number }}
-          APK_DOWNLOAD_URL: ${{ steps.publish-release.outputs.apk_url }}
+          APK_DOWNLOAD_URL: https://github.com/${{ github.repository }}/releases/latest/download/ElectroPOS.apk
         run: |
           rm -rf hosting_dist
           mkdir -p hosting_dist/admin
@@ -238,15 +242,13 @@ jobs:
               html = f.read()
           version = "1.0." + os.environ.get("APP_RUN_NUMBER", "1")
           apk_url = os.environ.get("APK_DOWNLOAD_URL", "").strip()
-          if not apk_url:
-              apk_url = "https://github.com/za722461/ElectroFin/releases/latest/download/ElectroPOS.apk"
           html = html.replace("__APP_VERSION__", version)
           html = html.replace("__APK_DOWNLOAD_URL__", apk_url)
           with open("hosting_dist/index.html", "w", encoding="utf-8") as f:
               f.write(html)
           PY
 
-      - name: Deploy Chrome Download Site to Firebase Hosting
+      - name: Deploy Chrome Download Site & Admin Panel to Firebase Hosting
         if: steps.check-firebase-hosting.outputs.enabled == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
@@ -254,4 +256,3 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
           projectId: gen-lang-client-0906948995
-
