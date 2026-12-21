@@ -40,6 +40,12 @@ interface ProductDao {
     @Query("SELECT * FROM products WHERE syncStatus != 'SYNCED'")
     suspend fun getPendingSync(): List<ProductEntity>
 
+    @Query("DELETE FROM products WHERE uuid = :uuid")
+    suspend fun deleteByUuid(uuid: String)
+
+    @Query("DELETE FROM products")
+    suspend fun clearAll()
+
     @Query("UPDATE products SET syncStatus = 'SYNCED' WHERE uuid IN (:uuids)")
     suspend fun markSynced(uuids: List<String>)
 }
@@ -69,6 +75,12 @@ interface CustomerDao {
 
     @Query("SELECT * FROM customers WHERE syncStatus != 'SYNCED'")
     suspend fun getPendingSync(): List<CustomerEntity>
+
+    @Query("DELETE FROM customers WHERE uuid = :uuid")
+    suspend fun deleteByUuid(uuid: String)
+
+    @Query("DELETE FROM customers")
+    suspend fun clearAll()
 
     @Query("UPDATE customers SET syncStatus = 'SYNCED' WHERE uuid IN (:uuids)")
     suspend fun markSynced(uuids: List<String>)
@@ -136,6 +148,27 @@ interface SupplierDao {
     @Query("UPDATE supplier_payments SET syncStatus = 'SYNCED' WHERE uuid IN (:uuids)")
     suspend fun markSupplierPaymentsSynced(uuids: List<String>)
 
+    @Query("DELETE FROM suppliers WHERE uuid = :uuid")
+    suspend fun deleteSupplierByUuid(uuid: String)
+
+    @Query("DELETE FROM suppliers")
+    suspend fun clearSuppliers()
+
+    @Query("DELETE FROM purchases WHERE uuid = :uuid")
+    suspend fun deletePurchaseByUuid(uuid: String)
+
+    @Query("DELETE FROM purchases")
+    suspend fun clearPurchases()
+
+    @Query("SELECT * FROM supplier_payments ORDER BY paymentDate DESC")
+    suspend fun getSupplierPaymentsOnce(): List<SupplierPaymentEntity>
+
+    @Query("DELETE FROM supplier_payments WHERE uuid = :uuid")
+    suspend fun deleteSupplierPaymentByUuid(uuid: String)
+
+    @Query("DELETE FROM supplier_payments")
+    suspend fun clearSupplierPayments()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSupplierPayment(payment: SupplierPaymentEntity): Long
 }
@@ -177,6 +210,15 @@ interface SaleDao {
 
     @Query("SELECT * FROM sales WHERE syncStatus != 'SYNCED'")
     suspend fun getPendingSync(): List<SaleEntity>
+
+    @Query("DELETE FROM sales WHERE uuid = :uuid")
+    suspend fun deleteByUuid(uuid: String)
+
+    @Query("DELETE FROM sales")
+    suspend fun clearSales()
+
+    @Query("DELETE FROM sale_items")
+    suspend fun clearSaleItems()
 
     @Query("UPDATE sales SET syncStatus = 'SYNCED' WHERE uuid IN (:uuids)")
     suspend fun markSynced(uuids: List<String>)
@@ -232,6 +274,21 @@ interface InstallmentDao {
     @Query("SELECT * FROM installment_payments WHERE syncStatus != 'SYNCED'")
     suspend fun getPendingPayments(): List<InstallmentPaymentEntity>
 
+    @Query("DELETE FROM installment_contracts WHERE uuid = :uuid")
+    suspend fun deleteContractByUuid(uuid: String)
+
+    @Query("DELETE FROM installment_contracts")
+    suspend fun clearContracts()
+
+    @Query("DELETE FROM installment_schedules")
+    suspend fun clearSchedules()
+
+    @Query("DELETE FROM installment_payments WHERE uuid = :uuid")
+    suspend fun deletePaymentByUuid(uuid: String)
+
+    @Query("DELETE FROM installment_payments")
+    suspend fun clearPayments()
+
     @Query("UPDATE installment_contracts SET syncStatus = 'SYNCED' WHERE uuid IN (:uuids)")
     suspend fun markContractsSynced(uuids: List<String>)
 
@@ -274,6 +331,18 @@ interface AccountingDao {
     @Query("SELECT * FROM cashbook_entries WHERE syncStatus != 'SYNCED'")
     suspend fun getPendingCashbook(): List<CashbookEntryEntity>
 
+    @Query("DELETE FROM expenses WHERE uuid = :uuid")
+    suspend fun deleteExpenseByUuid(uuid: String)
+
+    @Query("DELETE FROM expenses")
+    suspend fun clearExpenses()
+
+    @Query("DELETE FROM cashbook_entries WHERE uuid = :uuid")
+    suspend fun deleteCashbookByUuid(uuid: String)
+
+    @Query("DELETE FROM cashbook_entries")
+    suspend fun clearCashbook()
+
     @Query("UPDATE expenses SET syncStatus = 'SYNCED' WHERE uuid IN (:uuids)")
     suspend fun markExpensesSynced(uuids: List<String>)
 
@@ -294,6 +363,15 @@ interface ReturnWarrantyDao {
 
     @Query("UPDATE returns_warranty SET syncStatus = 'SYNCED' WHERE uuid IN (:uuids)")
     suspend fun markSynced(uuids: List<String>)
+
+    @Query("SELECT * FROM returns_warranty ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<ReturnWarrantyEntity>
+
+    @Query("DELETE FROM returns_warranty WHERE uuid = :uuid")
+    suspend fun deleteByUuid(uuid: String)
+
+    @Query("DELETE FROM returns_warranty")
+    suspend fun clearAll()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(claim: ReturnWarrantyEntity): Long

@@ -88,6 +88,10 @@ fun AdminPanelScreen(
     onToggleShopActive: (ShopAccountEntity) -> Unit,
     onRenewShop: (ShopAccountEntity) -> Unit = {},
     onDeleteShop: (ShopAccountEntity) -> Unit,
+    onResetShopPassword: (ShopAccountEntity, String, () -> Unit, (String) -> Unit) -> Unit = { _, _, ok, _ -> ok() },
+    onLoadShopCollection: suspend (ShopAccountEntity, ShopDataCollection) -> List<ShopDbRecordItem> = { _, _ -> emptyList() },
+    onDeleteShopRecord: suspend (ShopAccountEntity, ShopDataCollection, String) -> Unit = { _, _, _ -> },
+    onClearShopCollection: suspend (ShopAccountEntity, ShopDataCollection) -> Int = { _, _ -> 0 },
     onEnterShopAsAdmin: (ShopAccountEntity) -> Unit,
     onUpdateAdminCredentials: (
         currentPassword: String,
@@ -120,14 +124,18 @@ fun AdminPanelScreen(
     var editingShop by remember { mutableStateOf<ShopAccountEntity?>(null) }
 
     var confirmDeleteShop by remember { mutableStateOf<ShopAccountEntity?>(null) }
+    var resetPasswordShop by remember { mutableStateOf<ShopAccountEntity?>(null) }
+    var manageDbShop by remember { mutableStateOf<ShopAccountEntity?>(null) }
     var showAdminSecurityDialog by remember { mutableStateOf(false) }
     var cloudError by remember { mutableStateOf<String?>(null) }
     var isConnectingGoogle by remember { mutableStateOf(false) }
 
     BackHandler(
-        enabled = showShopFormDialog || confirmDeleteShop != null || showAdminSecurityDialog
+        enabled = showShopFormDialog || confirmDeleteShop != null || resetPasswordShop != null || manageDbShop != null || showAdminSecurityDialog
     ) {
         when {
+            manageDbShop != null -> manageDbShop = null
+            resetPasswordShop != null -> resetPasswordShop = null
             confirmDeleteShop != null -> confirmDeleteShop = null
             showShopFormDialog -> showShopFormDialog = false
             showAdminSecurityDialog -> showAdminSecurityDialog = false
@@ -520,6 +528,8 @@ fun AdminPanelScreen(
                             onOpenShop = { onEnterShopAsAdmin(shop) },
                             onToggleActive = { onToggleShopActive(shop) },
                             onRenewShop = { onRenewShop(shop) },
+                            onResetPassword = { resetPasswordShop = shop },
+                            onManageDb = { manageDbShop = shop },
                             onEditShop = {
                                 editingShop = shop
                                 showShopFormDialog = true
@@ -598,6 +608,31 @@ fun AdminPanelScreen(
             }
         )
     }
+
+    resetPasswordShop?.let { shop ->
+        ResetShopPasswordDialog(
+            shop = shop,
+            onDismiss = { resetPasswordShop = null },
+            onConfirm = { newPw, onErr ->
+                onResetShopPassword(
+                    shop,
+                    newPw,
+                    { resetPasswordShop = null },
+                    onErr
+                )
+            }
+        )
+    }
+
+    manageDbShop?.let { shop ->
+        ShopDataManagerDialog(
+            shop = shop,
+            onDismiss = { manageDbShop = null },
+            onLoadCollection = onLoadShopCollection,
+            onDeleteRecord = onDeleteShopRecord,
+            onClearCollection = onClearShopCollection
+        )
+    }
 }
 
 @Composable
@@ -631,6 +666,8 @@ private fun AdminShopCard(
     onOpenShop: () -> Unit,
     onToggleActive: () -> Unit,
     onRenewShop: () -> Unit,
+    onResetPassword: () -> Unit,
+    onManageDb: () -> Unit,
     onEditShop: () -> Unit,
     onDeleteShop: () -> Unit
 ) {
@@ -708,6 +745,13 @@ private fun AdminShopCard(
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                         color = MaterialTheme.colorScheme.primary
                     )
+                    Text(
+                        text = "DB: ${shop.dbName}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Box(
                         modifier = Modifier
                             .padding(top = 2.dp)
@@ -770,6 +814,26 @@ private fun AdminShopCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                OutlinedButton(
+                    onClick = onManageDb,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("admin_manage_db_${shop.shopId}")
+                ) {
+                    Icon(Icons.Filled.Storage, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Manage DB")
+                }
+                OutlinedButton(
+                    onClick = onResetPassword,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("admin_reset_pw_${shop.shopId}")
+                ) {
+                    Icon(Icons.Filled.LockReset, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Password")
+                }
                 OutlinedButton(
                     onClick = onEditShop,
                     modifier = Modifier

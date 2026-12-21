@@ -472,6 +472,125 @@
     .inline-link { color: var(--sky); text-decoration: none; font-weight: 600; font-size: 0.85rem; }
     .inline-link:hover { text-decoration: underline; }
 
+    /* DB Manager Modal */
+    .modal-wide {
+      max-width: 960px;
+    }
+
+    .db-path-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--slate-200);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 0.8rem;
+      color: var(--slate-600);
+    }
+
+    .db-path-bar code {
+      color: var(--slate-900);
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    .db-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .db-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--slate-200);
+      background: #FFFFFF;
+      color: var(--slate-900);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .db-tab.active {
+      background: var(--indigo);
+      color: #FFFFFF;
+      border-color: var(--indigo);
+    }
+
+    .db-tab-count {
+      background: rgba(15, 23, 42, 0.08);
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 0.72rem;
+    }
+
+    .db-tab.active .db-tab-count {
+      background: rgba(255, 255, 255, 0.25);
+      color: #FFFFFF;
+    }
+
+    .db-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .db-table-wrap {
+      border: 1px solid var(--slate-200);
+      border-radius: 12px;
+      overflow-x: auto;
+      max-height: 46vh;
+      overflow-y: auto;
+    }
+
+    .db-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    .db-table th,
+    .db-table td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--slate-200);
+      vertical-align: top;
+    }
+
+    .db-table th {
+      background: var(--bg);
+      color: var(--slate-900);
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+
+    .db-table tr:last-child td { border-bottom: none; }
+
+    .db-row-title { font-weight: 700; color: var(--slate-900); }
+    .db-row-sub { font-size: 0.78rem; color: var(--slate-600); margin-top: 2px; word-break: break-word; }
+
+    .pw-input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .pw-input-row input { flex: 1; }
+
     @media (max-width: 600px) {
       .form-grid { grid-template-columns: 1fr; }
       .shop-grid { grid-template-columns: 1fr; }
@@ -522,6 +641,7 @@
         </div>
         <div class="topbar-actions">
           <a href="/" class="btn btn-outline btn-sm" style="text-decoration: none;">Download Page</a>
+          <a id="open-firestore-console-link" href="https://console.firebase.google.com/project/gen-lang-client-0906948995/firestore/databases/ai-studio-android-electrop-88f420c2-0267-42de-a7db-a269ce2c4dd1/data" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration: none;">Firebase DB</a>
           <button id="sync-directory-btn" class="btn btn-outline btn-sm" title="Republish all shops to multi-device login directory">Sync Directory</button>
           <button id="new-shop-btn" class="btn btn-primary btn-sm">+ Create Shop</button>
           <button id="signout-btn" class="btn btn-slate btn-sm">Sign Out</button>
@@ -658,6 +778,88 @@
     </div>
   </div>
 
+  <!-- Reset Shop Password Modal -->
+  <div id="password-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
+    <div class="modal" style="max-width: 440px;">
+      <div class="modal-header">
+        <h2 id="password-modal-title">Change Shop Password</h2>
+        <button id="password-close-btn" class="btn btn-outline btn-sm">Close</button>
+      </div>
+      <p id="password-shop-label" style="font-size: 0.9rem; color: var(--slate-600); margin-bottom: 14px;"></p>
+      <div id="password-error" class="alert-box alert-error hidden"></div>
+      <form id="password-form">
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="pw-new">New Password *</label>
+          <div class="pw-input-row">
+            <input id="pw-new" type="password" required minlength="6" placeholder="Min 6 characters" />
+            <button type="button" id="pw-toggle-btn" class="btn btn-outline btn-sm">Show</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="pw-confirm">Confirm New Password *</label>
+          <input id="pw-confirm" type="password" required minlength="6" placeholder="Re-enter new password" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="password-cancel-btn" class="btn btn-outline">Cancel</button>
+          <button type="submit" id="password-save-btn" class="btn btn-primary">Update Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Per-Shop Database Manager Modal -->
+  <div id="db-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="db-modal-title">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="db-modal-title">Shop Database Manager</h2>
+          <p id="db-shop-subtitle" style="font-size: 0.84rem; color: var(--slate-600); margin-top: 2px;"></p>
+        </div>
+        <button id="db-close-btn" class="btn btn-outline btn-sm">Close</button>
+      </div>
+
+      <div class="db-path-bar">
+        <div>
+          <div><strong>Isolated Local DB:</strong> <code id="db-local-name"></code></div>
+          <div><strong>Firestore Path:</strong> <code id="db-firestore-path"></code></div>
+        </div>
+        <a id="db-console-shop-link" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration: none;">Open in Firebase Console</a>
+      </div>
+
+      <div id="db-tabs" class="db-tabs"></div>
+
+      <div class="db-toolbar">
+        <input id="db-search-input" class="search-input" type="search" placeholder="Search records in this collection (name, phone, CNIC, invoice, IMEI)..." style="height: 38px;" />
+        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+          <button type="button" id="db-refresh-btn" class="btn btn-outline btn-sm">Refresh</button>
+          <button type="button" id="db-delete-selected-btn" class="btn btn-danger btn-sm" disabled>Delete Selected (0)</button>
+          <button type="button" id="db-clear-collection-btn" class="btn btn-danger btn-sm">Clear Collection</button>
+        </div>
+      </div>
+
+      <div id="db-status-msg" class="alert-box alert-warn hidden"></div>
+
+      <div class="db-table-wrap">
+        <table class="db-table">
+          <thead>
+            <tr>
+              <th style="width: 38px;"><input type="checkbox" id="db-select-all" aria-label="Select all visible records" /></th>
+              <th>Record Details</th>
+              <th style="width: 150px;">Doc ID</th>
+              <th style="width: 90px;">Action</th>
+            </tr>
+          </thead>
+          <tbody id="db-table-body">
+            <tr><td colspan="4" style="text-align: center; padding: 28px; color: var(--slate-600);">Select a shop to inspect its database.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="font-size: 0.78rem; color: var(--slate-600); margin-top: 8px;">
+        Note: Records deleted here are immediately removed from Cloud Firestore. For removing records from a phone's offline cache too, use <strong>Manage DB</strong> in the Android Super Admin panel.
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
   <script type="module">
@@ -674,15 +876,31 @@
       collection,
       doc,
       getDoc,
+      getDocs,
       setDoc,
       updateDoc,
       deleteDoc,
+      writeBatch,
       onSnapshot,
       serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     const AUTHORIZED_ADMIN_EMAIL = "za722461@gmail.com";
     const FIRESTORE_DATABASE_ID = "ai-studio-android-electrop-88f420c2-0267-42de-a7db-a269ce2c4dd1";
+    const FIREBASE_CONSOLE_DB_BASE = `https://console.firebase.google.com/project/gen-lang-client-0906948995/firestore/databases/${FIRESTORE_DATABASE_ID}/data`;
+    const SHOP_COLLECTIONS = [
+      { key: "customers", label: "Customers" },
+      { key: "products", label: "Products" },
+      { key: "sales", label: "Sales" },
+      { key: "installment_contracts", label: "Installments" },
+      { key: "installment_payments", label: "EMI Payments" },
+      { key: "suppliers", label: "Suppliers" },
+      { key: "purchases", label: "Purchases" },
+      { key: "supplier_payments", label: "Supplier Pay" },
+      { key: "expenses", label: "Expenses" },
+      { key: "cashbook_entries", label: "Cashbook" },
+      { key: "returns_warranty", label: "Returns/Warranty" }
+    ];
     const PBKDF2_ITERATIONS = 120000;
     const DAY_MS = 86400000;
 
@@ -718,6 +936,30 @@
     const renewPlanSelect = document.getElementById("renew-plan-select");
     const renewConfirmBtn = document.getElementById("renew-confirm-btn");
 
+    const passwordModalBackdrop = document.getElementById("password-modal-backdrop");
+    const passwordShopLabel = document.getElementById("password-shop-label");
+    const passwordForm = document.getElementById("password-form");
+    const passwordError = document.getElementById("password-error");
+    const pwNewInput = document.getElementById("pw-new");
+    const pwConfirmInput = document.getElementById("pw-confirm");
+    const pwToggleBtn = document.getElementById("pw-toggle-btn");
+    const passwordSaveBtn = document.getElementById("password-save-btn");
+
+    const dbModalBackdrop = document.getElementById("db-modal-backdrop");
+    const dbModalTitle = document.getElementById("db-modal-title");
+    const dbShopSubtitle = document.getElementById("db-shop-subtitle");
+    const dbLocalName = document.getElementById("db-local-name");
+    const dbFirestorePath = document.getElementById("db-firestore-path");
+    const dbConsoleShopLink = document.getElementById("db-console-shop-link");
+    const dbTabsEl = document.getElementById("db-tabs");
+    const dbSearchInput = document.getElementById("db-search-input");
+    const dbRefreshBtn = document.getElementById("db-refresh-btn");
+    const dbDeleteSelectedBtn = document.getElementById("db-delete-selected-btn");
+    const dbClearCollectionBtn = document.getElementById("db-clear-collection-btn");
+    const dbStatusMsg = document.getElementById("db-status-msg");
+    const dbSelectAll = document.getElementById("db-select-all");
+    const dbTableBody = document.getElementById("db-table-body");
+
     const toastEl = document.getElementById("toast");
 
     let auth = null;
@@ -727,6 +969,11 @@
     let shopsCache = [];
     let editingShop = null;
     let renewingShop = null;
+    let passwordShop = null;
+    let managingDbShop = null;
+    let activeDbCollection = "customers";
+    let dbDocsByCollection = {};
+    let dbSelectedIds = new Set();
     let toastTimer = null;
 
     function showToast(message) {
@@ -961,11 +1208,14 @@
             <div class="badges">${subBadge}</div>
             <div class="shop-meta">
               <div><strong>Email:</strong> ${escapeHtml(shop.loginEmail)}</div>
+              <div><strong>Isolated DB:</strong> <code>${escapeHtml(shop.dbName || `electropos_shop_${shop.shopId.slice(0, 12)}.db`)}</code></div>
               <div><strong>Currency:</strong> ${escapeHtml(shop.currencySymbol || "Rs.")}</div>
               <div><strong>Expires:</strong> ${escapeHtml(formatDate(sub.expiresAt))}</div>
               ${shop.notes ? `<div><strong>Notes:</strong> ${escapeHtml(shop.notes)}</div>` : ""}
             </div>
             <div class="shop-actions">
+              <button class="btn btn-primary btn-sm" data-action="manage-db" data-id="${safeId}">Manage DB</button>
+              <button class="btn btn-outline btn-sm" data-action="password" data-id="${safeId}">Password</button>
               <button class="btn btn-outline btn-sm" data-action="edit" data-id="${safeId}">Edit</button>
               <button class="btn btn-amber btn-sm" data-action="renew" data-id="${safeId}">Package</button>
               <button class="btn ${shop.active ? "btn-danger" : "btn-green"} btn-sm" data-action="toggle" data-id="${safeId}">
@@ -1035,7 +1285,11 @@
       const shop = shopsCache.find((s) => s.shopId === id);
       if (!shop) return;
 
-      if (action === "edit") {
+      if (action === "manage-db") {
+        openDbManager(shop);
+      } else if (action === "password") {
+        openPasswordModal(shop);
+      } else if (action === "edit") {
         openShopModal(shop);
       } else if (action === "renew") {
         openRenewModal(shop);
@@ -1258,11 +1512,403 @@
       }
     });
 
+    function openPasswordModal(shop) {
+      passwordShop = shop;
+      passwordError.classList.add("hidden");
+      passwordForm.reset();
+      pwNewInput.type = "password";
+      pwConfirmInput.type = "password";
+      pwToggleBtn.textContent = "Show";
+      passwordShopLabel.textContent = `Set a new login password for "${shop.shopName}" (${shop.loginEmail}). Old password will stop working immediately on all devices.`;
+      passwordModalBackdrop.classList.remove("hidden");
+    }
+
+    function closePasswordModal() {
+      passwordModalBackdrop.classList.add("hidden");
+      passwordShop = null;
+    }
+
+    function formatDbRecordSummary(colKey, d) {
+      const currency = (managingDbShop && managingDbShop.currencySymbol) || "Rs.";
+      if (colKey === "customers") {
+        return {
+          title: d.name || "Customer",
+          sub: [d.mobile, d.cnic ? `CNIC: ${d.cnic}` : "", d.address, d.guarantorName ? `Guarantor: ${d.guarantorName}` : ""].filter(Boolean).join(" • ")
+        };
+      }
+      if (colKey === "products") {
+        return {
+          title: d.name || "Product",
+          sub: [d.category, d.brand, d.modelNumber, d.serialOrImei ? `IMEI/SN: ${d.serialOrImei}` : "", `Stock: ${d.stockQty ?? 0}`, `Price: ${currency} ${d.retailPrice ?? 0}`].filter(Boolean).join(" • ")
+        };
+      }
+      if (colKey === "sales") {
+        return {
+          title: `${d.invoiceNumber || "INV"} — ${d.customerName || "Walk-in"}`,
+          sub: [d.saleType, `Total: ${currency} ${d.grandTotal ?? 0}`, `Paid: ${currency} ${d.paidAmount ?? 0}`, d.status].filter(Boolean).join(" • ")
+        };
+      }
+      if (colKey === "installment_contracts") {
+        return {
+          title: `${d.invoiceNumber || "EMI"} — ${d.customerName || "Customer"}`,
+          sub: [d.productName, d.customerPhone, `Remaining: ${currency} ${d.remainingAmount ?? 0}`, d.status].filter(Boolean).join(" • ")
+        };
+      }
+      if (colKey === "installment_payments") {
+        return {
+          title: `${d.receiptNumber || "RCP"} — ${d.customerName || "Customer"}`,
+          sub: [d.invoiceNumber, `Paid: ${currency} ${d.amountPaid ?? 0}`, d.paymentMethod, d.notes].filter(Boolean).join(" • ")
+        };
+      }
+      if (colKey === "suppliers") {
+        return {
+          title: d.name || "Supplier",
+          sub: [d.phone, d.contactPerson, `Purchased: ${currency} ${d.totalPurchased ?? 0}`, `Paid: ${currency} ${d.totalPaid ?? 0}`].filter(Boolean).join(" • ")
+        };
+      }
+      if (colKey === "purchases") {
+        return {
+          title: `${d.invoiceNumber || "PUR"} — ${d.supplierName || "Supplier"}`,
+          sub: [`Total: ${currency} ${d.totalAmount ?? 0}`, `Paid: ${currency} ${d.paidAmount ?? 0}`, d.paymentMethod, d.notes].filter(Boolean).join(" • ")
+        };
+      }
+      if (colKey === "supplier_payments") {
+        return {
+          title: d.supplierName || "Supplier Payment",
+          sub: [`Amount: ${currency} ${d.amount ?? 0}`, d.paymentMethod, d.reference].filter(Boolean).join(" • ")
+        };
+      }
+      if (colKey === "expenses") {
+        return {
+          title: `${d.category || "EXPENSE"} — ${currency} ${d.amount ?? 0}`,
+          sub: [d.description, d.paymentMethod, d.recordedBy].filter(Boolean).join(" • ")
+        };
+      }
+      if (colKey === "cashbook_entries") {
+        return {
+          title: `${d.type || "ENTRY"} (${d.category || ""}) — ${currency} ${d.amount ?? 0}`,
+          sub: [d.description, d.paymentMethod, d.referenceId].filter(Boolean).join(" • ")
+        };
+      }
+      if (colKey === "returns_warranty") {
+        return {
+          title: `${d.productName || "Item"} (${d.claimType || "CLAIM"})`,
+          sub: [d.customerName, d.serialOrImei ? `IMEI/SN: ${d.serialOrImei}` : "", `Qty: ${d.quantity ?? 1}`, d.status, d.repairNotes].filter(Boolean).join(" • ")
+        };
+      }
+      return {
+        title: d.name || d.uuid || "Record",
+        sub: JSON.stringify(d).slice(0, 140)
+      };
+    }
+
+    function showDbStatus(msg, type = "warn") {
+      dbStatusMsg.textContent = msg;
+      dbStatusMsg.className = "alert-box " + (type === "error" ? "alert-error" : type === "success" ? "alert-success" : "alert-warn");
+      dbStatusMsg.classList.remove("hidden");
+    }
+
+    function hideDbStatus() {
+      dbStatusMsg.classList.add("hidden");
+    }
+
+    function updateDbSelectionButtons() {
+      const count = dbSelectedIds.size;
+      dbDeleteSelectedBtn.textContent = `Delete Selected (${count})`;
+      dbDeleteSelectedBtn.disabled = count === 0;
+    }
+
+    function renderDbTabs() {
+      dbTabsEl.innerHTML = SHOP_COLLECTIONS.map((col) => {
+        const list = dbDocsByCollection[col.key];
+        const countLabel = Array.isArray(list) ? list.length : "...";
+        const activeCls = col.key === activeDbCollection ? "db-tab active" : "db-tab";
+        return `<button type="button" class="${activeCls}" data-col="${col.key}">
+          <span>${escapeHtml(col.label)}</span>
+          <span class="db-tab-count">${escapeHtml(countLabel)}</span>
+        </button>`;
+      }).join("");
+    }
+
+    function getFilteredDbDocs() {
+      const docs = dbDocsByCollection[activeDbCollection] || [];
+      const q = dbSearchInput.value.trim().toLowerCase();
+      if (!q) return docs;
+      return docs.filter((item) => {
+        const text = (item._id + " " + JSON.stringify(item.data)).toLowerCase();
+        return text.includes(q);
+      });
+    }
+
+    function renderDbTable() {
+      const colDocs = dbDocsByCollection[activeDbCollection];
+      if (!Array.isArray(colDocs)) {
+        dbTableBody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 28px; color: var(--slate-600);">Loading records from Cloud Firestore...</td></tr>`;
+        dbSelectAll.checked = false;
+        dbClearCollectionBtn.disabled = true;
+        updateDbSelectionButtons();
+        return;
+      }
+
+      const filtered = getFilteredDbDocs();
+      dbClearCollectionBtn.disabled = colDocs.length === 0;
+
+      if (filtered.length === 0) {
+        dbTableBody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 28px; color: var(--slate-600);">No records found in <strong>${escapeHtml(activeDbCollection)}</strong>.</td></tr>`;
+        dbSelectAll.checked = false;
+        updateDbSelectionButtons();
+        return;
+      }
+
+      dbTableBody.innerHTML = filtered.map((item) => {
+        const info = formatDbRecordSummary(activeDbCollection, item.data);
+        const checked = dbSelectedIds.has(item._id) ? "checked" : "";
+        const safeDocId = escapeHtml(item._id);
+        return `<tr>
+          <td><input type="checkbox" class="db-row-check" data-doc-id="${safeDocId}" ${checked} aria-label="Select record ${safeDocId}" /></td>
+          <td>
+            <div class="db-row-title">${escapeHtml(info.title)}</div>
+            <div class="db-row-sub">${escapeHtml(info.sub || "No additional details")}</div>
+          </td>
+          <td><code style="font-size: 0.74rem; word-break: break-all;">${safeDocId}</code></td>
+          <td><button type="button" class="btn btn-danger btn-sm" data-delete-doc="${safeDocId}">Delete</button></td>
+        </tr>`;
+      }).join("");
+
+      dbSelectAll.checked = filtered.length > 0 && filtered.every((item) => dbSelectedIds.has(item._id));
+      updateDbSelectionButtons();
+    }
+
+    async function loadShopCollection(shop, colKey) {
+      const colRef = collection(db, "users", currentAdminUid, "shops", shop.shopId, colKey);
+      const snap = await getDocs(colRef);
+      return snap.docs.map((d) => ({ _id: d.id, data: d.data() }));
+    }
+
+    async function refreshAllShopCollections(shop) {
+      hideDbStatus();
+      dbSelectedIds.clear();
+      renderDbTabs();
+      renderDbTable();
+      try {
+        await Promise.all(
+          SHOP_COLLECTIONS.map(async (col) => {
+            try {
+              const docs = await loadShopCollection(shop, col.key);
+              if (managingDbShop && managingDbShop.shopId === shop.shopId) {
+                dbDocsByCollection[col.key] = docs;
+              }
+            } catch (err) {
+              if (managingDbShop && managingDbShop.shopId === shop.shopId) {
+                dbDocsByCollection[col.key] = [];
+                showDbStatus(`Error loading ${col.key}: ${err.message || err}`, "error");
+              }
+            }
+          })
+        );
+        if (managingDbShop && managingDbShop.shopId === shop.shopId) {
+          renderDbTabs();
+          renderDbTable();
+        }
+      } catch (err) {
+        showDbStatus("Database load error: " + (err.message || err), "error");
+      }
+    }
+
+    function openDbManager(shop) {
+      managingDbShop = shop;
+      activeDbCollection = "customers";
+      dbDocsByCollection = {};
+      dbSelectedIds.clear();
+      dbSearchInput.value = "";
+      dbModalTitle.textContent = `Manage DB — ${shop.shopName}`;
+      dbShopSubtitle.textContent = `${shop.ownerName} • ${shop.loginEmail}`;
+      dbLocalName.textContent = shop.dbName || `electropos_shop_${shop.shopId.slice(0, 12)}.db`;
+      const fsPath = `/users/${currentAdminUid}/shops/${shop.shopId}`;
+      dbFirestorePath.textContent = fsPath;
+      dbConsoleShopLink.href = `${FIREBASE_CONSOLE_DB_BASE}/~2Fusers~2F${encodeURIComponent(currentAdminUid)}~2Fshops~2F${encodeURIComponent(shop.shopId)}`;
+      dbModalBackdrop.classList.remove("hidden");
+      refreshAllShopCollections(shop);
+    }
+
+    function closeDbManager() {
+      dbModalBackdrop.classList.add("hidden");
+      managingDbShop = null;
+      dbDocsByCollection = {};
+      dbSelectedIds.clear();
+    }
+
+    async function deleteDocIdsInBatches(shopId, colKey, docIds) {
+      const chunkSize = 400;
+      for (let i = 0; i < docIds.length; i += chunkSize) {
+        const batch = writeBatch(db);
+        const chunk = docIds.slice(i, i + chunkSize);
+        chunk.forEach((docId) => {
+          batch.delete(doc(db, "users", currentAdminUid, "shops", shopId, colKey, docId));
+        });
+        await batch.commit();
+      }
+    }
+
+    pwToggleBtn.addEventListener("click", () => {
+      const showing = pwNewInput.type === "text";
+      pwNewInput.type = showing ? "password" : "text";
+      pwConfirmInput.type = showing ? "password" : "text";
+      pwToggleBtn.textContent = showing ? "Show" : "Hide";
+    });
+
+    passwordForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!passwordShop) return;
+      passwordError.classList.add("hidden");
+      const newPw = pwNewInput.value;
+      const confirmPw = pwConfirmInput.value;
+      if (newPw.length < 6) {
+        passwordError.textContent = "Password must be at least 6 characters.";
+        passwordError.classList.remove("hidden");
+        return;
+      }
+      if (newPw !== confirmPw) {
+        passwordError.textContent = "Passwords do not match.";
+        passwordError.classList.remove("hidden");
+        return;
+      }
+      passwordSaveBtn.disabled = true;
+      passwordSaveBtn.textContent = "Updating...";
+      try {
+        const now = Date.now();
+        const salt = generateSalt();
+        const hash = await hashPassword(newPw, salt);
+        await updateDoc(doc(db, "users", currentAdminUid, "shops", passwordShop.shopId), {
+          passwordSalt: salt,
+          passwordHash: hash,
+          clientUpdatedAt: Math.floor(now),
+          updatedAt: serverTimestamp()
+        });
+        await upsertShopDirectory(
+          currentAdminUid,
+          { ...passwordShop, passwordSalt: salt, passwordHash: hash },
+          now
+        );
+        showToast(`Password updated for ${passwordShop.shopName}.`);
+        closePasswordModal();
+      } catch (err) {
+        passwordError.textContent = "Password update failed: " + (err.message || err);
+        passwordError.classList.remove("hidden");
+      } finally {
+        passwordSaveBtn.disabled = false;
+        passwordSaveBtn.textContent = "Update Password";
+      }
+    });
+
+    dbTabsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-col]");
+      if (!btn) return;
+      activeDbCollection = btn.dataset.col;
+      dbSelectedIds.clear();
+      hideDbStatus();
+      renderDbTabs();
+      renderDbTable();
+    });
+
+    dbSearchInput.addEventListener("input", () => {
+      dbSelectedIds.clear();
+      renderDbTable();
+    });
+
+    dbSelectAll.addEventListener("change", () => {
+      const filtered = getFilteredDbDocs();
+      if (dbSelectAll.checked) {
+        filtered.forEach((item) => dbSelectedIds.add(item._id));
+      } else {
+        filtered.forEach((item) => dbSelectedIds.delete(item._id));
+      }
+      renderDbTable();
+    });
+
+    dbTableBody.addEventListener("change", (e) => {
+      if (!e.target.classList.contains("db-row-check")) return;
+      const docId = e.target.dataset.docId;
+      if (e.target.checked) dbSelectedIds.add(docId);
+      else dbSelectedIds.delete(docId);
+      updateDbSelectionButtons();
+      const filtered = getFilteredDbDocs();
+      dbSelectAll.checked = filtered.length > 0 && filtered.every((item) => dbSelectedIds.has(item._id));
+    });
+
+    dbTableBody.addEventListener("click", async (e) => {
+      const delBtn = e.target.closest("button[data-delete-doc]");
+      if (!delBtn || !managingDbShop) return;
+      const docId = delBtn.dataset.deleteDoc;
+      if (!confirm(`Permanently delete this record from "${managingDbShop.shopName}" (${activeDbCollection})?\nDoc ID: ${docId}`)) return;
+      delBtn.disabled = true;
+      try {
+        await deleteDoc(doc(db, "users", currentAdminUid, "shops", managingDbShop.shopId, activeDbCollection, docId));
+        dbDocsByCollection[activeDbCollection] = (dbDocsByCollection[activeDbCollection] || []).filter((d) => d._id !== docId);
+        dbSelectedIds.delete(docId);
+        renderDbTabs();
+        renderDbTable();
+        showToast("Record deleted from Cloud Firestore.");
+      } catch (err) {
+        showDbStatus("Delete failed: " + (err.message || err), "error");
+        delBtn.disabled = false;
+      }
+    });
+
+    dbDeleteSelectedBtn.addEventListener("click", async () => {
+      if (!managingDbShop || dbSelectedIds.size === 0) return;
+      const ids = Array.from(dbSelectedIds);
+      if (!confirm(`Permanently delete ${ids.length} selected record(s) from "${managingDbShop.shopName}" → ${activeDbCollection}?`)) return;
+      dbDeleteSelectedBtn.disabled = true;
+      try {
+        await deleteDocIdsInBatches(managingDbShop.shopId, activeDbCollection, ids);
+        const removedSet = new Set(ids);
+        dbDocsByCollection[activeDbCollection] = (dbDocsByCollection[activeDbCollection] || []).filter((d) => !removedSet.has(d._id));
+        dbSelectedIds.clear();
+        renderDbTabs();
+        renderDbTable();
+        showToast(`Deleted ${ids.length} record(s).`);
+      } catch (err) {
+        showDbStatus("Bulk delete failed: " + (err.message || err), "error");
+      } finally {
+        updateDbSelectionButtons();
+      }
+    });
+
+    dbClearCollectionBtn.addEventListener("click", async () => {
+      if (!managingDbShop) return;
+      const docs = dbDocsByCollection[activeDbCollection] || [];
+      if (docs.length === 0) return;
+      const confirmation = prompt(`This will permanently delete ALL ${docs.length} record(s) in "${activeDbCollection}" for "${managingDbShop.shopName}".\n\nType DELETE to confirm:`);
+      if (confirmation !== "DELETE") return;
+      dbClearCollectionBtn.disabled = true;
+      try {
+        const ids = docs.map((d) => d._id);
+        await deleteDocIdsInBatches(managingDbShop.shopId, activeDbCollection, ids);
+        dbDocsByCollection[activeDbCollection] = [];
+        dbSelectedIds.clear();
+        renderDbTabs();
+        renderDbTable();
+        showDbStatus(`Cleared all ${ids.length} record(s) from ${activeDbCollection}.`, "success");
+      } catch (err) {
+        showDbStatus("Clear failed: " + (err.message || err), "error");
+      } finally {
+        renderDbTable();
+      }
+    });
+
+    dbRefreshBtn.addEventListener("click", () => {
+      if (managingDbShop) refreshAllShopCollections(managingDbShop);
+    });
+
     newShopBtn.addEventListener("click", () => openShopModal(null));
     document.getElementById("modal-close-btn").addEventListener("click", closeShopModal);
     document.getElementById("modal-cancel-btn").addEventListener("click", closeShopModal);
     document.getElementById("renew-close-btn").addEventListener("click", closeRenewModal);
     document.getElementById("renew-cancel-btn").addEventListener("click", closeRenewModal);
+    document.getElementById("password-close-btn").addEventListener("click", closePasswordModal);
+    document.getElementById("password-cancel-btn").addEventListener("click", closePasswordModal);
+    document.getElementById("db-close-btn").addEventListener("click", closeDbManager);
     searchInput.addEventListener("input", renderShops);
     statusFilter.addEventListener("change", renderShops);
 

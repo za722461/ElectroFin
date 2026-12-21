@@ -1519,5 +1519,64 @@ class SyncManager(
             }
             awaitClose { reg.remove() }
         }
+
+        suspend fun deleteShopRecordFromFirestore(
+            firestore: FirebaseFirestore,
+            uid: String,
+            shopId: String,
+            collectionName: String,
+            docUuid: String
+        ): Result<Unit> = withContext(Dispatchers.IO) {
+            if (uid.isBlank() || docUuid.isBlank()) return@withContext Result.success(Unit)
+            val safeShop = sanitizeId(shopId)
+            val safeDoc = sanitizeId(docUuid)
+            val docRef = firestore.collection("users")
+                .document(uid)
+                .collection("shops")
+                .document(safeShop)
+                .collection(collectionName)
+                .document(safeDoc)
+            try {
+                docRef.delete().await()
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.DELETE, docRef.path)
+                Result.failure(e)
+            }
+        }
+
+        suspend fun clearShopCollectionFromFirestore(
+            firestore: FirebaseFirestore,
+            uid: String,
+            shopId: String,
+            collectionName: String
+        ): Result<Int> = withContext(Dispatchers.IO) {
+            if (uid.isBlank()) return@withContext Result.success(0)
+            val safeShop = sanitizeId(shopId)
+            val colRef = firestore.collection("users")
+                .document(uid)
+                .collection("shops")
+                .document(safeShop)
+                .collection(collectionName)
+            try {
+                val snap = colRef.get().await()
+                val docs = snap.documents
+                var deleted = 0
+                for (chunk in docs.chunked(400)) {
+                    val batch = firestore.batch()
+                    chunk.forEach { batch.delete(it.reference) }
+                    batch.commit().await()
+                    deleted += chunk.size
+                }
+                Result.success(deleted)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.DELETE, colRef.path)
+                Result.failure(e)
+            }
+        }
     }
 }

@@ -174,6 +174,18 @@ class MainActivity : ComponentActivity() {
                                 onToggleShopActive = { adminViewModel.toggleShopActive(it) },
                                 onRenewShop = { adminViewModel.renewShopPackage(it) },
                                 onDeleteShop = { adminViewModel.deleteShop(it) },
+                                onResetShopPassword = { shop, newPw, onOk, onErr ->
+                                    adminViewModel.resetShopPassword(shop, newPw, onOk, onErr)
+                                },
+                                onLoadShopCollection = { shop, col ->
+                                    adminViewModel.loadShopCollectionRecords(shop, col)
+                                },
+                                onDeleteShopRecord = { shop, col, uuid ->
+                                    adminViewModel.deleteShopRecord(shop, col, uuid)
+                                },
+                                onClearShopCollection = { shop, col ->
+                                    adminViewModel.clearShopCollection(shop, col)
+                                },
                                 onEnterShopAsAdmin = { adminViewModel.enterShopAsAdmin(it) },
                                 onUpdateAdminCredentials = { curPass, newEmail, newPass, onOk, onErr ->
                                     adminViewModel.updateAdminCredentials(curPass, newEmail, newPass, onOk, onErr)

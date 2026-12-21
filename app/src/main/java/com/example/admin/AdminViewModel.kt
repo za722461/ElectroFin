@@ -709,6 +709,203 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun resetShopPassword(
+        shop: ShopAccountEntity,
+        newPassword: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val cleanPass = newPassword.trim()
+        if (cleanPass.length < 6) {
+            onError("New password must be at least 6 characters.")
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val salt = SecurityUtils.generateSalt()
+            val hash = withContext(Dispatchers.Default) { SecurityUtils.hashPassword(cleanPass, salt) }
+            val updated = shop.copy(
+                passwordSalt = salt,
+                passwordHash = hash,
+                updatedAt = now
+            )
+            vaultDao.updateShop(updated)
+            val uid = currentDeveloperCloudUid()
+            val fs = app.firestore
+            if (!uid.isNullOrBlank() && fs != null) {
+                launch {
+                    val regRes = SyncManager.syncSingleShopToFirestore(fs, uid, updated)
+                    val dirRes = SyncManager.syncShopDirectoryEntry(fs, uid, updated)
+                    if (regRes.isSuccess && dirRes.isSuccess) {
+                        _adminMessages.tryEmit("Password updated & synced for ${updated.shopName}.")
+                    } else {
+                        _adminMessages.tryEmit("Password updated locally; Cloud sync failed.")
+                    }
+                }
+            } else {
+                _adminMessages.tryEmit("Password updated for ${updated.shopName}.")
+            }
+            onSuccess()
+        }
+    }
+
+    suspend fun loadShopCollectionRecords(
+        shop: ShopAccountEntity,
+        collection: com.example.ui.screens.ShopDataCollection
+    ): List<com.example.ui.screens.ShopDbRecordItem> = withContext(Dispatchers.IO) {
+        val db = ElectroPosDatabase.forShop(app, shop.dbName)
+        val curr = shop.currencySymbol.ifBlank { "Rs." }
+        when (collection) {
+            com.example.ui.screens.ShopDataCollection.CUSTOMERS -> db.customerDao().getAllOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = it.name,
+                    subtitle = listOfNotNull(
+                        it.mobile.takeIf(String::isNotBlank),
+                        it.cnic.takeIf(String::isNotBlank)?.let { c -> "CNIC: $c" },
+                        it.address.takeIf(String::isNotBlank)
+                    ).joinToString(" • ")
+                )
+            }
+            com.example.ui.screens.ShopDataCollection.PRODUCTS -> db.productDao().getAllOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = it.name,
+                    subtitle = listOfNotNull(
+                        it.category.name,
+                        it.serialOrImei.takeIf(String::isNotBlank)?.let { s -> "SN/IMEI: $s" },
+                        "Stock: ${it.stockQty}",
+                        FormatUtils.formatCurrency(it.retailPrice, curr)
+                    ).joinToString(" • ")
+                )
+            }
+            com.example.ui.screens.ShopDataCollection.SALES -> db.saleDao().getAllSalesOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = "${it.invoiceNumber} — ${it.customerName}",
+                    subtitle = "${it.saleType.name} • ${FormatUtils.formatCurrency(it.grandTotal, curr)} • ${FormatUtils.formatDate(it.saleDate)}"
+                )
+            }
+            com.example.ui.screens.ShopDataCollection.INSTALLMENT_CONTRACTS -> db.installmentDao().getContractsOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = "${it.invoiceNumber} — ${it.customerName}",
+                    subtitle = "${it.productName} • Rem: ${FormatUtils.formatCurrency(it.remainingAmount, curr)} • ${it.status.name}"
+                )
+            }
+            com.example.ui.screens.ShopDataCollection.INSTALLMENT_PAYMENTS -> db.installmentDao().getPaymentsOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = "${it.receiptNumber} — ${it.customerName}",
+                    subtitle = "${it.invoiceNumber} • ${FormatUtils.formatCurrency(it.amountPaid, curr)} • ${FormatUtils.formatDate(it.paymentDate)}"
+                )
+            }
+            com.example.ui.screens.ShopDataCollection.SUPPLIERS -> db.supplierDao().getAllOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = it.name,
+                    subtitle = "${it.phone} • Purchased: ${FormatUtils.formatCurrency(it.totalPurchased, curr)}"
+                )
+            }
+            com.example.ui.screens.ShopDataCollection.PURCHASES -> db.supplierDao().getPurchasesOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = "${it.invoiceNumber} — ${it.supplierName}",
+                    subtitle = "${FormatUtils.formatCurrency(it.totalAmount, curr)} • ${FormatUtils.formatDate(it.purchaseDate)}"
+                )
+            }
+            com.example.ui.screens.ShopDataCollection.SUPPLIER_PAYMENTS -> db.supplierDao().getSupplierPaymentsOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = it.supplierName,
+                    subtitle = "${FormatUtils.formatCurrency(it.amount, curr)} • ${FormatUtils.formatDate(it.paymentDate)}"
+                )
+            }
+            com.example.ui.screens.ShopDataCollection.EXPENSES -> db.accountingDao().getExpensesOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = "${it.category.name} — ${FormatUtils.formatCurrency(it.amount, curr)}",
+                    subtitle = listOfNotNull(it.description.takeIf(String::isNotBlank), FormatUtils.formatDate(it.expenseDate)).joinToString(" • ")
+                )
+            }
+            com.example.ui.screens.ShopDataCollection.CASHBOOK_ENTRIES -> db.accountingDao().getCashbookOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = "${it.type.name} (${it.category.name}) — ${FormatUtils.formatCurrency(it.amount, curr)}",
+                    subtitle = listOfNotNull(it.description.takeIf(String::isNotBlank), FormatUtils.formatDate(it.entryDate)).joinToString(" • ")
+                )
+            }
+            com.example.ui.screens.ShopDataCollection.RETURNS_WARRANTY -> db.returnWarrantyDao().getAllOnce().map {
+                com.example.ui.screens.ShopDbRecordItem(
+                    uuid = it.uuid,
+                    title = "${it.productName} (${it.claimType.name})",
+                    subtitle = listOfNotNull(it.customerName.takeIf(String::isNotBlank), it.status.name).joinToString(" • ")
+                )
+            }
+        }
+    }
+
+    suspend fun deleteShopRecord(
+        shop: ShopAccountEntity,
+        collection: com.example.ui.screens.ShopDataCollection,
+        uuid: String
+    ) = withContext(Dispatchers.IO) {
+        val db = ElectroPosDatabase.forShop(app, shop.dbName)
+        when (collection) {
+            com.example.ui.screens.ShopDataCollection.CUSTOMERS -> db.customerDao().deleteByUuid(uuid)
+            com.example.ui.screens.ShopDataCollection.PRODUCTS -> db.productDao().deleteByUuid(uuid)
+            com.example.ui.screens.ShopDataCollection.SALES -> db.saleDao().deleteByUuid(uuid)
+            com.example.ui.screens.ShopDataCollection.INSTALLMENT_CONTRACTS -> db.installmentDao().deleteContractByUuid(uuid)
+            com.example.ui.screens.ShopDataCollection.INSTALLMENT_PAYMENTS -> db.installmentDao().deletePaymentByUuid(uuid)
+            com.example.ui.screens.ShopDataCollection.SUPPLIERS -> db.supplierDao().deleteSupplierByUuid(uuid)
+            com.example.ui.screens.ShopDataCollection.PURCHASES -> db.supplierDao().deletePurchaseByUuid(uuid)
+            com.example.ui.screens.ShopDataCollection.SUPPLIER_PAYMENTS -> db.supplierDao().deleteSupplierPaymentByUuid(uuid)
+            com.example.ui.screens.ShopDataCollection.EXPENSES -> db.accountingDao().deleteExpenseByUuid(uuid)
+            com.example.ui.screens.ShopDataCollection.CASHBOOK_ENTRIES -> db.accountingDao().deleteCashbookByUuid(uuid)
+            com.example.ui.screens.ShopDataCollection.RETURNS_WARRANTY -> db.returnWarrantyDao().deleteByUuid(uuid)
+        }
+        val uid = currentDeveloperCloudUid()
+        val fs = app.firestore
+        if (!uid.isNullOrBlank() && fs != null) {
+            SyncManager.deleteShopRecordFromFirestore(fs, uid, shop.shopId, collection.firestoreName, uuid)
+        }
+        refreshAllShopStats()
+    }
+
+    suspend fun clearShopCollection(
+        shop: ShopAccountEntity,
+        collection: com.example.ui.screens.ShopDataCollection
+    ): Int = withContext(Dispatchers.IO) {
+        val db = ElectroPosDatabase.forShop(app, shop.dbName)
+        val localCount = when (collection) {
+            com.example.ui.screens.ShopDataCollection.CUSTOMERS -> db.customerDao().getAllOnce().size.also { db.customerDao().clearAll() }
+            com.example.ui.screens.ShopDataCollection.PRODUCTS -> db.productDao().getAllOnce().size.also { db.productDao().clearAll() }
+            com.example.ui.screens.ShopDataCollection.SALES -> db.saleDao().getAllSalesOnce().size.also {
+                db.saleDao().clearSaleItems()
+                db.saleDao().clearSales()
+            }
+            com.example.ui.screens.ShopDataCollection.INSTALLMENT_CONTRACTS -> db.installmentDao().getContractsOnce().size.also {
+                db.installmentDao().clearSchedules()
+                db.installmentDao().clearContracts()
+            }
+            com.example.ui.screens.ShopDataCollection.INSTALLMENT_PAYMENTS -> db.installmentDao().getPaymentsOnce().size.also { db.installmentDao().clearPayments() }
+            com.example.ui.screens.ShopDataCollection.SUPPLIERS -> db.supplierDao().getAllOnce().size.also { db.supplierDao().clearSuppliers() }
+            com.example.ui.screens.ShopDataCollection.PURCHASES -> db.supplierDao().getPurchasesOnce().size.also { db.supplierDao().clearPurchases() }
+            com.example.ui.screens.ShopDataCollection.SUPPLIER_PAYMENTS -> db.supplierDao().getSupplierPaymentsOnce().size.also { db.supplierDao().clearSupplierPayments() }
+            com.example.ui.screens.ShopDataCollection.EXPENSES -> db.accountingDao().getExpensesOnce().size.also { db.accountingDao().clearExpenses() }
+            com.example.ui.screens.ShopDataCollection.CASHBOOK_ENTRIES -> db.accountingDao().getCashbookOnce().size.also { db.accountingDao().clearCashbook() }
+            com.example.ui.screens.ShopDataCollection.RETURNS_WARRANTY -> db.returnWarrantyDao().getAllOnce().size.also { db.returnWarrantyDao().clearAll() }
+        }
+        val uid = currentDeveloperCloudUid()
+        val fs = app.firestore
+        var cloudDeleted = 0
+        if (!uid.isNullOrBlank() && fs != null) {
+            cloudDeleted = SyncManager.clearShopCollectionFromFirestore(fs, uid, shop.shopId, collection.firestoreName).getOrDefault(0)
+        }
+        refreshAllShopStats()
+        maxOf(localCount, cloudDeleted)
+    }
+
     fun enterShopAsAdmin(shop: ShopAccountEntity) {
         stopObservingLiveShopStatus()
         _portalSession.value = PortalSession.ShopSession(shop = shop, isAdminImpersonating = true)
