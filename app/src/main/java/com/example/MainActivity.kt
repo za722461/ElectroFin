@@ -397,6 +397,7 @@ private fun MainAppShell(
     var showCloseDayDialog by remember { mutableStateOf(false) }
     var closeDayThenLogout by remember { mutableStateOf(false) }
     var showDayHistoryDialog by remember { mutableStateOf(false) }
+    var settingsOpenCloudTabKey by remember { mutableIntStateOf(0) }
 
     fun requestShopSignOut() {
         if (isAdminImpersonating) {
@@ -479,7 +480,14 @@ private fun MainAppShell(
                             activeUser = state.activeUser,
                             isOnline = state.isOnline,
                             pendingSyncCount = state.pendingSyncCount,
-                            onSyncClick = { viewModel.triggerSync() },
+                            onSyncClick = {
+                                if (state.firebaseUid.isBlank() && isFirebaseConfigured && !isAdminImpersonating) {
+                                    settingsOpenCloudTabKey++
+                                    navigateTo(AppRoutes.SETTINGS)
+                                } else {
+                                    viewModel.triggerSync()
+                                }
+                            },
                             onLogoutClick = { showSessionOptionsDialog = true },
                             navigationIcon = if (!isPrimaryTab) {
                                 {
@@ -808,7 +816,8 @@ private fun MainAppShell(
                             shopLoginEmail = shop.loginEmail,
                             isAdminImpersonating = isAdminImpersonating,
                             hasGoogleCloudSession = state.firebaseUid.isNotBlank(),
-                            isFirebaseConfigured = isFirebaseConfigured
+                            isFirebaseConfigured = isFirebaseConfigured,
+                            openCloudTabKey = settingsOpenCloudTabKey
                         )
                     }
                     composable(AppRoutes.AI_ASSISTANT) {

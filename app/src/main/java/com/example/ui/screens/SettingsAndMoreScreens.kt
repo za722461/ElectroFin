@@ -179,7 +179,8 @@ fun SettingsScreen(
     shopLoginEmail: String = "",
     isAdminImpersonating: Boolean = false,
     hasGoogleCloudSession: Boolean = false,
-    isFirebaseConfigured: Boolean = false
+    isFirebaseConfigured: Boolean = false,
+    openCloudTabKey: Int = 0
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
@@ -187,7 +188,10 @@ fun SettingsScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var cloudAuthError by remember { mutableStateOf<String?>(null) }
     var isConnectingGoogle by remember { mutableStateOf(false) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(if (openCloudTabKey > 0) 1 else 0) }
+    LaunchedEffect(openCloudTabKey) {
+        if (openCloudTabKey > 0) tab = 1
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) onExportBackup(uri)
@@ -315,12 +319,12 @@ fun SettingsScreen(
                                         " • $pendingSyncCount",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily)
                                 )
-                                if (lastSyncMessage.isNotBlank()) {
+                                if (lastSyncMessage.isNotBlank() && (hasGoogleCloudSession || !isFirebaseConfigured)) {
                                     Text(lastSyncMessage, style = MaterialTheme.typography.bodySmall)
                                 }
                                 if (isFirebaseConfigured && !isAdminImpersonating && !hasGoogleCloudSession) {
                                     Text(
-                                        text = s.shopCloudBackupPrompt,
+                                        text = "Saved safely on this phone ($pendingSyncCount pending). Connect Google once below — after that, every sale and record syncs to the cloud DB automatically whenever internet is connected.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -338,7 +342,10 @@ fun SettingsScreen(
                                             onGoogleSignInClicked(
                                                 context = context,
                                                 credentialManager = credentialManager,
-                                                onAuthSuccess = { isConnectingGoogle = false },
+                                                onAuthSuccess = {
+                                                    isConnectingGoogle = false
+                                                    onTriggerSync()
+                                                },
                                                 onAuthError = {
                                                     isConnectingGoogle = false
                                                     cloudAuthError = it

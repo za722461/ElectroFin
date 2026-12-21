@@ -3,12 +3,15 @@ package com.example.auth
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -48,6 +51,29 @@ private fun resolveDefaultWebClientId(context: Context): String? {
     return value?.takeIf { it.isNotBlank() && !it.startsWith("offline") }
 }
 
+private fun Context.findActivity(): Activity? {
+    var ctx: Context? = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}
+
+private fun friendlyAuthError(e: Exception): String {
+    val raw = e.localizedMessage ?: e.message ?: e::class.java.simpleName
+    val lower = raw.lowercase()
+    return when {
+        "28444" in lower || "developer" in lower || "sha" in lower || "10:" in lower ->
+            "Google Sign-In blocked (SHA-1/OAuth config mismatch). Install the latest APK build and verify SHA-1 in Firebase Console. ($raw)"
+        "network" in lower || "timeout" in lower || "unable to resolve" in lower ->
+            "Internet issue while connecting Google. Please check connection and try again."
+        e is NoCredentialException || "no credential" in lower ->
+            "No Google account found on this phone. Please sign into a Gmail account in Phone Settings → Google."
+        else -> raw
+    }
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -75,7 +101,7 @@ fun attemptAutoSignIn(
 
     scope.launch {
         try {
-            val activityContext = context as? Activity ?: context
+            val activityContext = context.findActivity() ?: context
             val cred = credentialManager.getCredential(activityContext, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
@@ -105,6 +131,11 @@ fun onGoogleSignInClicked(
         onAuthError("Google Cloud configuration missing in this APK build. Add valid google-services.json and rebuild.")
         return
     }
+    val activityContext = context.findActivity()
+    if (activityContext == null) {
+        onAuthError("Unable to open Google Sign-In screen from this window. Please restart the app and try again.")
+        return
+    }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
@@ -112,7 +143,6 @@ fun onGoogleSignInClicked(
 
     scope.launch {
         try {
-            val activityContext = context as? Activity ?: context
             val cred = credentialManager.getCredential(activityContext, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
@@ -122,13 +152,21 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type received.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val msg = e.message.orEmpty()
+            Log.w("Auth", "Google Sign-In cancelled or dismissed: $msg", e)
+            if (msg.contains("28444") || msg.contains("developer", ignoreCase = true)) {
+                onAuthError(friendlyAuthError(e))
+            } else {
+                onAuthCancelled()
+            }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: GetCredentialException) {
+            Log.e("Auth", "Google Sign-In GetCredentialException: ${e.type} - ${e.message}", e)
+            onAuthError(friendlyAuthError(e))
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Google Sign-In failed. Please try again.")
+            onAuthError(friendlyAuthError(e))
         }
     }
 }
