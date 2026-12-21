@@ -180,8 +180,9 @@ jobs:
         env:
           APP_RUN_NUMBER: ${{ github.run_number }}
         run: |
-          mkdir -p hosting_dist
+          mkdir -p hosting_dist/admin
           cp ElectroPOS.apk hosting_dist/ElectroPOS.apk
+          cp web/admin/index.html hosting_dist/admin/index.html
           python3 - << 'PY'
           import os
           with open("web/index.html", "r", encoding="utf-8") as f:
