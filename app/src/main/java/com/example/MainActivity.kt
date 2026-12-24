@@ -481,7 +481,8 @@ private fun MainAppShell(
                             isOnline = state.isOnline,
                             pendingSyncCount = state.pendingSyncCount,
                             onSyncClick = {
-                                if (state.firebaseUid.isBlank() && isFirebaseConfigured && !isAdminImpersonating) {
+                                val hasNode = state.settings.syncServerUrl.isNotBlank()
+                                if (!hasNode && state.firebaseUid.isBlank() && isFirebaseConfigured && !isAdminImpersonating) {
                                     settingsOpenCloudTabKey++
                                     navigateTo(AppRoutes.SETTINGS)
                                 } else {

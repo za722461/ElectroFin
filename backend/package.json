@@ -1,0 +1,14 @@
+{
+  "name": "electropos-node-sync-server",
+  "version": "1.0.0",
+  "description": "Standalone zero-dependency Node.js + per-shop SQLite sync backend and Admin Console for ElectroPOS (no Google login required)",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test-smoke.js"
+  },
+  "license": "MIT"
+}

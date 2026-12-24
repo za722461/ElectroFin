@@ -64,7 +64,8 @@ class SyncManager(
     suspend fun syncPendingToServer(
         isOnline: Boolean,
         serverUrl: String,
-        authToken: String
+        authToken: String,
+        shopName: String = ""
     ): SyncSummary = syncMutex.withLock {
         withContext(Dispatchers.IO) {
             val products = db.productDao().getPendingSync()
@@ -84,8 +85,15 @@ class SyncManager(
                 contracts.size + payments.size + expenses.size + cashbook.size +
                 returnsWarranty.size
 
+            val hasCustomServer = serverUrl.trim().isNotBlank()
+
             if (totalPending == 0) {
-                return@withContext SyncSummary(0, 0, "All records synced live with Cloud Firestore.")
+                return@withContext SyncSummary(
+                    0,
+                    0,
+                    if (hasCustomServer) "All records synced live with Node.js Server."
+                    else "All records synced live with Cloud Firestore."
+                )
             }
 
             if (!isOnline) {
@@ -93,14 +101,39 @@ class SyncManager(
                     SyncHistoryEntity(
                         itemsSynced = 0,
                         status = "OFFLINE_QUEUED",
-                        endpoint = if (firestore != null) "Cloud Firestore" else serverUrl.ifBlank { "Local SQLite Queue" },
+                        endpoint = when {
+                            hasCustomServer -> serverUrl.trim()
+                            firestore != null -> "Cloud Firestore"
+                            else -> "Local SQLite Queue"
+                        },
                         message = "Offline: $totalPending transactions queued safely in SQLite."
                     )
                 )
                 return@withContext SyncSummary(totalPending, 0, "Offline — $totalPending items queued safely in SQLite.")
             }
 
-            // Primary Cloud Path: Live Firebase Firestore
+            // Primary Custom Node.js Backend Path (NO Google Sign-In Required!)
+            if (hasCustomServer) {
+                return@withContext syncToRestServer(
+                    serverUrl = serverUrl.trim(),
+                    authToken = authToken.trim(),
+                    shopName = shopName,
+                    products = products,
+                    customers = customers,
+                    suppliers = suppliers,
+                    purchases = purchases,
+                    supplierPayments = supplierPayments,
+                    sales = sales,
+                    contracts = contracts,
+                    payments = payments,
+                    expenses = expenses,
+                    cashbook = cashbook,
+                    returnsWarranty = returnsWarranty,
+                    totalPending = totalPending
+                )
+            }
+
+            // Secondary Cloud Path: Live Firebase Firestore (Requires Google Sign-In)
             if (firestore != null) {
                 val uid = try {
                     Firebase.auth.currentUser?.uid
@@ -111,7 +144,7 @@ class SyncManager(
                     return@withContext SyncSummary(
                         totalPending,
                         0,
-                        "Saved safely on phone! Tap Connect Google Cloud Backup once for automatic live sync ($totalPending pending)."
+                        "Saved safely on phone! Add your Node.js Server URL in Settings → Cloud Sync (no Google needed), or connect Google Backup ($totalPending pending)."
                     )
                 }
                 return@withContext syncToFirestoreInternal(
@@ -131,31 +164,7 @@ class SyncManager(
                 )
             }
 
-            // Secondary Optional Custom REST Endpoint Fallback
-            if (serverUrl.isBlank()) {
-                return@withContext SyncSummary(
-                    totalPending,
-                    0,
-                    "Saved locally ($totalPending pending)."
-                )
-            }
-
-            syncToRestServer(
-                serverUrl = serverUrl,
-                authToken = authToken,
-                products = products,
-                customers = customers,
-                suppliers = suppliers,
-                purchases = purchases,
-                supplierPayments = supplierPayments,
-                sales = sales,
-                contracts = contracts,
-                payments = payments,
-                expenses = expenses,
-                cashbook = cashbook,
-                returnsWarranty = returnsWarranty,
-                totalPending = totalPending
-            )
+            SyncSummary(totalPending, 0, "Saved locally ($totalPending pending).")
         }
     }
 
@@ -1005,6 +1014,7 @@ class SyncManager(
     private suspend fun syncToRestServer(
         serverUrl: String,
         authToken: String,
+        shopName: String,
         products: List<ProductEntity>,
         customers: List<CustomerEntity>,
         suppliers: List<SupplierEntity>,
@@ -1020,6 +1030,8 @@ class SyncManager(
     ): SyncSummary {
         val batchUuid = SecurityUtils.newUuid()
         val payload = JSONObject().apply {
+            put("shopId", safeShopId)
+            put("shopName", shopName.ifBlank { safeShopId })
             put("batchUuid", batchUuid)
             put("clientTimestamp", System.currentTimeMillis())
             put("products", JSONArray().apply {
@@ -1028,8 +1040,208 @@ class SyncManager(
                         put("uuid", p.uuid)
                         put("name", p.name)
                         put("category", p.category.name)
+                        put("brand", p.brand)
+                        put("modelNumber", p.modelNumber)
+                        put("barcode", p.barcode)
+                        put("serialOrImei", p.serialOrImei)
+                        put("variations", p.variations)
+                        put("purchasePrice", p.purchasePrice)
+                        put("wholesalePrice", p.wholesalePrice)
                         put("retailPrice", p.retailPrice)
+                        put("installmentPrice", p.installmentPrice)
                         put("stockQty", p.stockQty)
+                        put("minStockAlert", p.minStockAlert)
+                        put("warrantyMonths", p.warrantyMonths)
+                        put("supplierName", p.supplierName)
+                        put("purchaseDate", p.purchaseDate)
+                        put("description", p.description)
+                        put("updatedAt", p.updatedAt)
+                    })
+                }
+            })
+            put("customers", JSONArray().apply {
+                customers.forEach { c ->
+                    put(JSONObject().apply {
+                        put("uuid", c.uuid)
+                        put("name", c.name)
+                        put("fatherName", c.fatherName)
+                        put("cnic", c.cnic)
+                        put("mobile", c.mobile)
+                        put("whatsapp", c.whatsapp)
+                        put("address", c.address)
+                        put("city", c.city)
+                        put("guarantorName", c.guarantorName)
+                        put("guarantorCnic", c.guarantorCnic)
+                        put("guarantorPhone", c.guarantorPhone)
+                        put("guarantorAddress", c.guarantorAddress)
+                        put("updatedAt", c.updatedAt)
+                    })
+                }
+            })
+            put("suppliers", JSONArray().apply {
+                suppliers.forEach { s ->
+                    put(JSONObject().apply {
+                        put("uuid", s.uuid)
+                        put("name", s.name)
+                        put("contactPerson", s.contactPerson)
+                        put("phone", s.phone)
+                        put("email", s.email)
+                        put("address", s.address)
+                        put("totalPurchased", s.totalPurchased)
+                        put("totalPaid", s.totalPaid)
+                        put("updatedAt", s.updatedAt)
+                    })
+                }
+            })
+            put("purchases", JSONArray().apply {
+                purchases.forEach { p ->
+                    put(JSONObject().apply {
+                        put("uuid", p.uuid)
+                        put("invoiceNumber", p.invoiceNumber)
+                        put("supplierName", p.supplierName)
+                        put("totalAmount", p.totalAmount)
+                        put("paidAmount", p.paidAmount)
+                        put("paymentMethod", p.paymentMethod.name)
+                        put("purchaseDate", p.purchaseDate)
+                        put("notes", p.notes)
+                        put("createdBy", p.createdBy)
+                    })
+                }
+            })
+            put("supplier_payments", JSONArray().apply {
+                supplierPayments.forEach { sp ->
+                    put(JSONObject().apply {
+                        put("uuid", sp.uuid)
+                        put("supplierName", sp.supplierName)
+                        put("amount", sp.amount)
+                        put("paymentMethod", sp.paymentMethod.name)
+                        put("reference", sp.reference)
+                        put("paymentDate", sp.paymentDate)
+                        put("recordedBy", sp.recordedBy)
+                    })
+                }
+            })
+            put("sales", JSONArray().apply {
+                sales.forEach { s ->
+                    put(JSONObject().apply {
+                        put("uuid", s.uuid)
+                        put("invoiceNumber", s.invoiceNumber)
+                        put("saleType", s.saleType.name)
+                        put("customerName", s.customerName)
+                        put("customerPhone", s.customerPhone)
+                        put("subtotal", s.subtotal)
+                        put("discountAmount", s.discountAmount)
+                        put("grandTotal", s.grandTotal)
+                        put("paidAmount", s.paidAmount)
+                        put("remainingAmount", s.remainingAmount)
+                        put("totalCost", s.totalCost)
+                        put("profitAmount", s.profitAmount)
+                        put("paymentMethod", s.paymentMethod.name)
+                        put("saleDate", s.saleDate)
+                        put("cashierName", s.cashierName)
+                        put("status", s.status)
+                    })
+                }
+            })
+            put("installment_contracts", JSONArray().apply {
+                contracts.forEach { c ->
+                    put(JSONObject().apply {
+                        put("uuid", c.uuid)
+                        put("invoiceNumber", c.invoiceNumber)
+                        put("customerName", c.customerName)
+                        put("customerFatherName", c.customerFatherName)
+                        put("customerCnic", c.customerCnic)
+                        put("customerPhone", c.customerPhone)
+                        put("customerAddress", c.customerAddress)
+                        put("guarantorName", c.guarantorName)
+                        put("guarantorCnic", c.guarantorCnic)
+                        put("guarantorPhone", c.guarantorPhone)
+                        put("guarantorAddress", c.guarantorAddress)
+                        put("productName", c.productName)
+                        put("productBrand", c.productBrand)
+                        put("productModel", c.productModel)
+                        put("productSerialOrImei", c.productSerialOrImei)
+                        put("productPurchasePrice", c.productPurchasePrice)
+                        put("cashSalePrice", c.cashSalePrice)
+                        put("installmentSalePrice", c.installmentSalePrice)
+                        put("specialDiscount", c.specialDiscount)
+                        put("downPayment", c.downPayment)
+                        put("advancePayment", c.advancePayment)
+                        put("remainingAmount", c.remainingAmount)
+                        put("totalPaidTowardInstallments", c.totalPaidTowardInstallments)
+                        put("numberOfInstallments", c.numberOfInstallments)
+                        put("frequency", c.frequency.name)
+                        put("installmentAmount", c.installmentAmount)
+                        put("lateFeePerDay", c.lateFeePerDay)
+                        put("startDate", c.startDate)
+                        put("firstDueDate", c.firstDueDate)
+                        put("status", c.status.name)
+                        put("agreementDate", c.agreementDate)
+                    })
+                }
+            })
+            put("installment_payments", JSONArray().apply {
+                payments.forEach { p ->
+                    put(JSONObject().apply {
+                        put("uuid", p.uuid)
+                        put("invoiceNumber", p.invoiceNumber)
+                        put("receiptNumber", p.receiptNumber)
+                        put("customerName", p.customerName)
+                        put("amountPaid", p.amountPaid)
+                        put("lateFeePaid", p.lateFeePaid)
+                        put("paymentMethod", p.paymentMethod.name)
+                        put("paymentDate", p.paymentDate)
+                        put("collectedBy", p.collectedBy)
+                        put("notes", p.notes)
+                    })
+                }
+            })
+            put("expenses", JSONArray().apply {
+                expenses.forEach { e ->
+                    put(JSONObject().apply {
+                        put("uuid", e.uuid)
+                        put("category", e.category.name)
+                        put("amount", e.amount)
+                        put("description", e.description)
+                        put("paymentMethod", e.paymentMethod.name)
+                        put("expenseDate", e.expenseDate)
+                        put("recordedBy", e.recordedBy)
+                    })
+                }
+            })
+            put("cashbook_entries", JSONArray().apply {
+                cashbook.forEach { cb ->
+                    put(JSONObject().apply {
+                        put("uuid", cb.uuid)
+                        put("entryDate", cb.entryDate)
+                        put("type", cb.type.name)
+                        put("category", cb.category.name)
+                        put("debitAccount", cb.debitAccount)
+                        put("creditAccount", cb.creditAccount)
+                        put("amount", cb.amount)
+                        put("paymentMethod", cb.paymentMethod.name)
+                        put("referenceId", cb.referenceId)
+                        put("description", cb.description)
+                        put("createdBy", cb.createdBy)
+                    })
+                }
+            })
+            put("returns_warranty", JSONArray().apply {
+                returnsWarranty.forEach { rw ->
+                    put(JSONObject().apply {
+                        put("uuid", rw.uuid)
+                        put("invoiceNumber", rw.invoiceNumber)
+                        put("productName", rw.productName)
+                        put("serialOrImei", rw.serialOrImei)
+                        put("customerName", rw.customerName)
+                        put("claimType", rw.claimType.name)
+                        put("condition", rw.condition.name)
+                        put("quantity", rw.quantity)
+                        put("refundAmount", rw.refundAmount)
+                        put("repairNotes", rw.repairNotes)
+                        put("status", rw.status.name)
+                        put("createdAt", rw.createdAt)
+                        put("handledBy", rw.handledBy)
                     })
                 }
             })
@@ -1040,6 +1252,7 @@ class SyncManager(
             val reqBuilder = Request.Builder().url(normalizedUrl).post(body)
             if (authToken.isNotBlank()) reqBuilder.addHeader("Authorization", "Bearer $authToken")
             httpClient.newCall(reqBuilder.build()).execute().use { response ->
+                val respText = response.body?.string().orEmpty()
                 if (response.isSuccessful) {
                     if (products.isNotEmpty()) db.productDao().markSynced(products.map { it.uuid })
                     if (customers.isNotEmpty()) db.customerDao().markSynced(customers.map { it.uuid })
@@ -1052,13 +1265,214 @@ class SyncManager(
                     if (expenses.isNotEmpty()) db.accountingDao().markExpensesSynced(expenses.map { it.uuid })
                     if (cashbook.isNotEmpty()) db.accountingDao().markCashbookSynced(cashbook.map { it.uuid })
                     if (returnsWarranty.isNotEmpty()) db.returnWarrantyDao().markSynced(returnsWarranty.map { it.uuid })
-                    SyncSummary(0, totalPending, "Synced $totalPending transactions to server.")
+                    val msg = "Synced $totalPending records to Node.js DB ($safeShopId.db)."
+                    db.securityAdminDao().insertSyncHistory(
+                        SyncHistoryEntity(itemsSynced = totalPending, status = "NODE_SYNCED", endpoint = serverUrl, message = msg)
+                    )
+                    SyncSummary(0, totalPending, msg)
                 } else {
-                    SyncSummary(totalPending, 0, "Sync failed (HTTP ${response.code}). Data safe in SQLite.")
+                    val serverErr = runCatching { JSONObject(respText).optString("error") }.getOrNull().orEmpty()
+                    val msg = if (serverErr.isNotBlank()) "Node.js Sync failed: $serverErr"
+                    else "Node.js Sync failed (HTTP ${response.code}). Data safe in SQLite."
+                    db.securityAdminDao().insertSyncHistory(
+                        SyncHistoryEntity(itemsSynced = 0, status = "ERROR_HTTP_${response.code}", endpoint = serverUrl, message = msg)
+                    )
+                    SyncSummary(totalPending, 0, msg)
                 }
             }
         } catch (e: Exception) {
-            SyncSummary(totalPending, 0, "Sync deferred (${e.localizedMessage ?: "Network error"}). Data safe in SQLite.")
+            val msg = "Node.js Sync deferred (${e.localizedMessage ?: "Network error"}). Data safe in SQLite."
+            db.securityAdminDao().insertSyncHistory(
+                SyncHistoryEntity(itemsSynced = 0, status = "ERROR_NETWORK", endpoint = serverUrl, message = msg)
+            )
+            SyncSummary(totalPending, 0, msg)
+        }
+    }
+
+    suspend fun pullFromRestServer(serverUrl: String, authToken: String): Result<Int> = withContext(Dispatchers.IO) {
+        val base = serverUrl.trim().trimEnd('/')
+        if (base.isBlank()) return@withContext Result.failure(IllegalArgumentException("Node.js Server URL is blank."))
+        val url = "$base/api/sync/pull?shopId=$safeShopId"
+        return@withContext try {
+            val reqBuilder = Request.Builder().url(url).get()
+            if (authToken.isNotBlank()) reqBuilder.addHeader("Authorization", "Bearer $authToken")
+            httpClient.newCall(reqBuilder.build()).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val serverErr = runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty()
+                    return@use Result.failure(Exception(serverErr.ifBlank { "HTTP ${response.code} restoring from Node.js server." }))
+                }
+                val root = JSONObject(raw)
+                var restored = 0
+
+                val productsArr = root.optJSONArray("products") ?: JSONArray()
+                for (i in 0 until productsArr.length()) {
+                    val o = productsArr.getJSONObject(i)
+                    val uuid = o.optString("uuid")
+                    if (uuid.isNotBlank() && db.productDao().getByUuid(uuid) == null) {
+                        db.productDao().insert(
+                            ProductEntity(
+                                uuid = uuid,
+                                name = o.optString("name", "Product"),
+                                category = runCatching { ProductCategory.valueOf(o.optString("category")) }.getOrDefault(ProductCategory.MOBILE_PHONES),
+                                brand = o.optString("brand"),
+                                modelNumber = o.optString("modelNumber"),
+                                barcode = o.optString("barcode"),
+                                serialOrImei = o.optString("serialOrImei"),
+                                variations = o.optString("variations"),
+                                purchasePrice = o.optDouble("purchasePrice", 0.0),
+                                wholesalePrice = o.optDouble("wholesalePrice", 0.0),
+                                retailPrice = o.optDouble("retailPrice", 0.0),
+                                installmentPrice = o.optDouble("installmentPrice", 0.0),
+                                stockQty = o.optInt("stockQty", 0),
+                                minStockAlert = o.optInt("minStockAlert", 3),
+                                warrantyMonths = o.optInt("warrantyMonths", 12),
+                                supplierName = o.optString("supplierName"),
+                                purchaseDate = o.optLong("purchaseDate", System.currentTimeMillis()),
+                                description = o.optString("description"),
+                                syncStatus = SyncStatus.SYNCED,
+                                updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                val existingCustUuids = db.customerDao().getAllOnce().map { it.uuid }.toMutableSet()
+                val customersArr = root.optJSONArray("customers") ?: JSONArray()
+                for (i in 0 until customersArr.length()) {
+                    val o = customersArr.getJSONObject(i)
+                    val uuid = o.optString("uuid")
+                    if (uuid.isNotBlank() && existingCustUuids.add(uuid)) {
+                        db.customerDao().insert(
+                            CustomerEntity(
+                                uuid = uuid,
+                                name = o.optString("name", "Customer"),
+                                fatherName = o.optString("fatherName"),
+                                cnic = o.optString("cnic"),
+                                mobile = o.optString("mobile"),
+                                whatsapp = o.optString("whatsapp"),
+                                address = o.optString("address"),
+                                city = o.optString("city"),
+                                guarantorName = o.optString("guarantorName"),
+                                guarantorCnic = o.optString("guarantorCnic"),
+                                guarantorPhone = o.optString("guarantorPhone"),
+                                guarantorAddress = o.optString("guarantorAddress"),
+                                syncStatus = SyncStatus.SYNCED,
+                                updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                val existingSupUuids = db.supplierDao().getAllOnce().map { it.uuid }.toMutableSet()
+                val suppliersArr = root.optJSONArray("suppliers") ?: JSONArray()
+                for (i in 0 until suppliersArr.length()) {
+                    val o = suppliersArr.getJSONObject(i)
+                    val uuid = o.optString("uuid")
+                    if (uuid.isNotBlank() && existingSupUuids.add(uuid)) {
+                        db.supplierDao().insert(
+                            SupplierEntity(
+                                uuid = uuid,
+                                name = o.optString("name", "Supplier"),
+                                contactPerson = o.optString("contactPerson"),
+                                phone = o.optString("phone"),
+                                email = o.optString("email"),
+                                address = o.optString("address"),
+                                totalPurchased = o.optDouble("totalPurchased", 0.0),
+                                totalPaid = o.optDouble("totalPaid", 0.0),
+                                syncStatus = SyncStatus.SYNCED,
+                                updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                val existingExpUuids = db.accountingDao().getExpensesOnce().map { it.uuid }.toMutableSet()
+                val expensesArr = root.optJSONArray("expenses") ?: JSONArray()
+                for (i in 0 until expensesArr.length()) {
+                    val o = expensesArr.getJSONObject(i)
+                    val uuid = o.optString("uuid")
+                    if (uuid.isNotBlank() && existingExpUuids.add(uuid)) {
+                        db.accountingDao().insertExpense(
+                            ExpenseEntity(
+                                uuid = uuid,
+                                category = runCatching { ExpenseCategory.valueOf(o.optString("category")) }.getOrDefault(ExpenseCategory.OTHER),
+                                amount = o.optDouble("amount", 0.0),
+                                description = o.optString("description"),
+                                paymentMethod = runCatching { PaymentMethod.valueOf(o.optString("paymentMethod")) }.getOrDefault(PaymentMethod.CASH),
+                                expenseDate = o.optLong("expenseDate", System.currentTimeMillis()),
+                                recordedBy = o.optString("recordedBy"),
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                val existingCbUuids = db.accountingDao().getCashbookOnce().map { it.uuid }.toMutableSet()
+                val cbArr = root.optJSONArray("cashbook_entries") ?: JSONArray()
+                for (i in 0 until cbArr.length()) {
+                    val o = cbArr.getJSONObject(i)
+                    val uuid = o.optString("uuid")
+                    if (uuid.isNotBlank() && existingCbUuids.add(uuid)) {
+                        db.accountingDao().insertCashbook(
+                            CashbookEntryEntity(
+                                uuid = uuid,
+                                entryDate = o.optLong("entryDate", System.currentTimeMillis()),
+                                type = runCatching { CashbookType.valueOf(o.optString("type")) }.getOrDefault(CashbookType.CASH_IN),
+                                category = runCatching { CashbookCategory.valueOf(o.optString("category")) }.getOrDefault(CashbookCategory.OPENING_BALANCE),
+                                debitAccount = o.optString("debitAccount", "Cash"),
+                                creditAccount = o.optString("creditAccount", "Capital"),
+                                amount = o.optDouble("amount", 0.0),
+                                paymentMethod = runCatching { PaymentMethod.valueOf(o.optString("paymentMethod")) }.getOrDefault(PaymentMethod.CASH),
+                                referenceId = o.optString("referenceId"),
+                                description = o.optString("description"),
+                                createdBy = o.optString("createdBy"),
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                val existingSaleUuids = db.saleDao().getAllSalesOnce().map { it.uuid }.toMutableSet()
+                val salesArr = root.optJSONArray("sales") ?: JSONArray()
+                for (i in 0 until salesArr.length()) {
+                    val o = salesArr.getJSONObject(i)
+                    val uuid = o.optString("uuid")
+                    if (uuid.isNotBlank() && existingSaleUuids.add(uuid)) {
+                        db.saleDao().insertSale(
+                            SaleEntity(
+                                uuid = uuid,
+                                invoiceNumber = o.optString("invoiceNumber", "INV-$uuid"),
+                                saleType = runCatching { SaleType.valueOf(o.optString("saleType")) }.getOrDefault(SaleType.CASH),
+                                customerName = o.optString("customerName", "Walk-in Customer"),
+                                customerPhone = o.optString("customerPhone"),
+                                subtotal = o.optDouble("subtotal", 0.0),
+                                discountAmount = o.optDouble("discountAmount", 0.0),
+                                grandTotal = o.optDouble("grandTotal", 0.0),
+                                paidAmount = o.optDouble("paidAmount", 0.0),
+                                remainingAmount = o.optDouble("remainingAmount", 0.0),
+                                totalCost = o.optDouble("totalCost", 0.0),
+                                profitAmount = o.optDouble("profitAmount", 0.0),
+                                paymentMethod = runCatching { PaymentMethod.valueOf(o.optString("paymentMethod")) }.getOrDefault(PaymentMethod.CASH),
+                                saleDate = o.optLong("saleDate", System.currentTimeMillis()),
+                                cashierName = o.optString("cashierName"),
+                                status = o.optString("status", "COMPLETED"),
+                                syncStatus = SyncStatus.SYNCED
+                            )
+                        )
+                        restored++
+                    }
+                }
+
+                Result.success(restored)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

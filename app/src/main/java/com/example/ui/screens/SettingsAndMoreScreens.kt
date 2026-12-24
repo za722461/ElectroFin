@@ -291,6 +291,7 @@ fun SettingsScreen(
                     item {
                         ElevatedCard(shape = MaterialTheme.shapes.medium) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val usingNodeServer = settings.syncServerUrl.isNotBlank()
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(
                                         imageVector = if (isOnline) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
@@ -299,12 +300,13 @@ fun SettingsScreen(
                                     )
                                     Column {
                                         Text(
-                                            text = s.liveCloudFirestoreSync,
+                                            text = if (usingNodeServer) "Node.js Server Sync (No Google)" else s.liveCloudFirestoreSync,
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                         Text(
                                             text = when {
+                                                usingNodeServer -> settings.syncServerUrl
                                                 hasGoogleCloudSession && googleEmail.isNotBlank() -> googleEmail
                                                 shopLoginEmail.isNotBlank() -> shopLoginEmail
                                                 else -> s.offlineMode
@@ -319,12 +321,12 @@ fun SettingsScreen(
                                         " • $pendingSyncCount",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily)
                                 )
-                                if (lastSyncMessage.isNotBlank() && (hasGoogleCloudSession || !isFirebaseConfigured)) {
+                                if (lastSyncMessage.isNotBlank() && (usingNodeServer || hasGoogleCloudSession || !isFirebaseConfigured)) {
                                     Text(lastSyncMessage, style = MaterialTheme.typography.bodySmall)
                                 }
-                                if (isFirebaseConfigured && !isAdminImpersonating && !hasGoogleCloudSession) {
+                                if (!usingNodeServer && isFirebaseConfigured && !isAdminImpersonating && !hasGoogleCloudSession) {
                                     Text(
-                                        text = "Saved safely on this phone ($pendingSyncCount pending). Connect Google once below — after that, every sale and record syncs to the cloud DB automatically whenever internet is connected.",
+                                        text = "Add your Node.js Server URL below to sync without Google, or optionally connect Google Cloud Backup ($pendingSyncCount pending).",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -431,30 +433,47 @@ fun SettingsScreen(
                     }
                     item {
                         HorizontalDivider()
-                        Text(s.advancedRestEndpoint, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "Node.js Sync Server (No Google Required)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                     item {
                         OutlinedTextField(
                             value = serverUrl,
                             onValueChange = { serverUrl = it },
-                            label = { Text(s.customRestUrlOpt) },
-                            placeholder = { Text(s.leaveBlankForFirestore) },
+                            label = { Text("Node.js Server URL") },
+                            placeholder = { Text("https://your-electropos-server.onrender.com") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_node_server_url_input")
                         )
                     }
                     item {
                         OutlinedTextField(
                             value = authToken,
                             onValueChange = { authToken = it },
-                            label = { Text(s.jwtTokenOpt) },
+                            label = { Text("Shop Sync Token (from Node Admin Console)") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_node_sync_token_input")
                         )
                     }
                     item {
-                        OutlinedButton(onClick = { onSaveSyncConfig(serverUrl, authToken, autoSync) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(s.saveAdvancedSync)
+                        Button(
+                            onClick = { onSaveSyncConfig(serverUrl, authToken, autoSync) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_save_node_sync_btn")
+                        ) {
+                            Icon(Icons.Filled.Sync, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Save & Sync to Node.js Server")
                         }
                     }
                     item { Text(s.syncHistory, style = MaterialTheme.typography.titleMedium) }

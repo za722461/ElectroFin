@@ -668,8 +668,22 @@ class ElectroPosViewModel(
 
     fun setSyncConfig(url: String, token: String, autoSync: Boolean) {
         viewModelScope.launch {
-            prefs.setSyncConfig(url, token, autoSync)
-            emitMessage("Sync endpoint settings saved.")
+            val cleanUrl = url.trim()
+            val cleanToken = token.trim()
+            prefs.setSyncConfig(cleanUrl, cleanToken, autoSync)
+            if (cleanUrl.isNotBlank()) {
+                val res = syncManager.syncPendingToServer(
+                    isOnline = uiState.value.isOnline,
+                    serverUrl = cleanUrl,
+                    authToken = cleanToken,
+                    shopName = uiState.value.settings.businessName
+                )
+                _pendingCount.value = res.pendingCount
+                _syncMessage.value = res.statusMessage
+                emitMessage(res.statusMessage)
+            } else {
+                emitMessage("Sync endpoint settings saved.")
+            }
         }
     }
 
@@ -679,7 +693,8 @@ class ElectroPosViewModel(
             val result: SyncSummary = syncManager.syncPendingToServer(
                 isOnline = uiState.value.isOnline,
                 serverUrl = s.syncServerUrl,
-                authToken = s.syncAuthToken
+                authToken = s.syncAuthToken,
+                shopName = s.businessName
             )
             _pendingCount.value = result.pendingCount
             _syncMessage.value = result.statusMessage
@@ -688,9 +703,31 @@ class ElectroPosViewModel(
     }
 
     fun pullFromCloud() {
+        val s = uiState.value.settings
+        if (s.syncServerUrl.isNotBlank()) {
+            viewModelScope.launch {
+                syncManager.pullFromRestServer(s.syncServerUrl, s.syncAuthToken)
+                    .onSuccess { restored ->
+                        refreshPendingSyncCount()
+                        val msg = if (restored > 0) {
+                            "Restored $restored records from Node.js server."
+                        } else {
+                            "Local data is already up to date with Node.js server."
+                        }
+                        _syncMessage.value = msg
+                        emitMessage(msg)
+                    }
+                    .onFailure {
+                        val msg = it.localizedMessage ?: "Node.js restore failed."
+                        _syncMessage.value = msg
+                        emitMessage(msg)
+                    }
+            }
+            return
+        }
         val uid = _cloudSession.value.first
         if (uid.isBlank()) {
-            emitMessage("Sign in with Google to restore cloud data.")
+            emitMessage("Add Node.js Server URL below or sign in with Google to restore data.")
             return
         }
         viewModelScope.launch {
